@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 
 import java.time.OffsetDateTime;
 
+/** Someone who leads appointments: a doctor or a trainer, see {@link #getRole()}. */
 @Entity
 @Table(name = "doctor")
 public class Doctor {
@@ -17,6 +18,14 @@ public class Doctor {
 
     @Column(name = "last_name", nullable = false)
     private String lastName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private StaffRole role = StaffRole.DOCTOR;
+
+    /** Calendar color. */
+    @Column(nullable = false)
+    private String color = "#1976d2";
 
     private String specialty;
     private String email;
@@ -49,6 +58,10 @@ public class Doctor {
     public void setFirstName(String firstName) { this.firstName = firstName; }
     public String getLastName() { return lastName; }
     public void setLastName(String lastName) { this.lastName = lastName; }
+    public StaffRole getRole() { return role; }
+    public void setRole(StaffRole role) { this.role = role; }
+    public String getColor() { return color; }
+    public void setColor(String color) { this.color = color; }
     public String getSpecialty() { return specialty; }
     public void setSpecialty(String specialty) { this.specialty = specialty; }
     public String getEmail() { return email; }

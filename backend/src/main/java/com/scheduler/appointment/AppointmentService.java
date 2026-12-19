@@ -6,7 +6,9 @@ import com.scheduler.client.Client;
 import com.scheduler.client.ClientService;
 import com.scheduler.common.ConflictException;
 import com.scheduler.common.NotFoundException;
+import com.scheduler.doctor.Doctor;
 import com.scheduler.doctor.DoctorService;
+import com.scheduler.doctor.StaffRole;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -84,7 +86,10 @@ public class AppointmentService {
 
     private static void validate(AppointmentRequest req) {
         validateTimes(req.start(), req.end());
-        long people = req.clientIds().stream().distinct().count();
+        long people = req.clientIds().stream().distinct().count() + req.unnamedPeople();
+        require(people > 0, "Choose clients or enter how many people are coming");
+        require(!req.clientIds().isEmpty() || req.doctorId() != null,
+                "Choose the doctor or trainer who leads an appointment without named clients");
         switch (req.kind()) {
             case THERAPY -> require(people <= MAX_THERAPY,
                     "Physical therapy can have at most " + MAX_THERAPY + " people at the same time");
@@ -100,7 +105,7 @@ public class AppointmentService {
                 }
             }
             case DOCTOR_VISIT -> {
-                require(people == 1, "A doctor's appointment is for one client");
+                require(people == 1, "A doctor's appointment is for one person");
                 require(req.doctorId() != null, "Choose the doctor who performs the appointment");
             }
         }
@@ -122,7 +127,11 @@ public class AppointmentService {
         Set<Client> clients = req.clientIds().stream().map(clientService::get).collect(Collectors.toSet());
         a.getClients().retainAll(clients);
         a.getClients().addAll(clients);
-        a.setDoctor(req.doctorId() == null ? null : doctorService.get(req.doctorId()));
+        a.setUnnamedPeople(req.unnamedPeople());
+        Doctor leader = req.doctorId() == null ? null : doctorService.get(req.doctorId());
+        require(req.kind() != AppointmentKind.DOCTOR_VISIT || leader.getRole() == StaffRole.DOCTOR,
+                "A doctor's appointment must be led by a doctor, not a trainer");
+        a.setDoctor(leader);
         a.setKind(req.kind());
         a.setTrainingFormat(training ? req.trainingFormat() : null);
         a.setTrainingType(training ? req.trainingType() : null);
@@ -160,15 +169,15 @@ public class AppointmentService {
                 .filter(t -> !t.isBefore(a.getStartTime()))
                 .mapToInt(t -> therapies.stream()
                         .filter(o -> !o.getStartTime().isAfter(t) && o.getEndTime().isAfter(t))
-                        .mapToInt(o -> o.getClients().size()).sum())
+                        .mapToInt(Appointment::getHeadcount).sum())
                 .max().orElse(0);
-        require(peak + a.getClients().size() <= MAX_THERAPY, "Physical therapy can have at most "
+        require(peak + a.getHeadcount() <= MAX_THERAPY, "Physical therapy can have at most "
                 + MAX_THERAPY + " people at the same time, and " + peak + " already booked then");
     }
 
     /**
-     * Two appointments clash when they share a client or are led by the same doctor. Appointments
-     * with no doctor set count as led by the same person. Therapy sessions may share a doctor,
+     * Two appointments clash when they share a client or are led by the same doctor or trainer.
+     * Appointments with no leader set count as led by the same person. Therapy sessions may share a leader,
      * because several people can be treated at once.
      */
     private static String describeClash(Appointment a, Appointment other) {
@@ -181,7 +190,7 @@ public class AppointmentService {
         boolean bothTherapy = a.getKind() == AppointmentKind.THERAPY
                 && other.getKind() == AppointmentKind.THERAPY;
         if (bothTherapy || !Objects.equals(doctorId(a), doctorId(other))) return null;
-        String with = other.getTitle() + " with " + names(other.getClients().stream()) + at;
+        String with = other.getTitle() + " with " + attendees(other) + at;
         return a.getDoctor() == null ? "overlaps " + with : a.getDoctor().getFullName() + " has " + with;
     }
 
@@ -191,6 +200,12 @@ public class AppointmentService {
 
     private static String names(Stream<Client> clients) {
         return clients.map(Client::getFullName).collect(Collectors.joining(", "));
+    }
+
+    private static String attendees(Appointment a) {
+        String unnamed = a.getUnnamedPeople() == 0 ? "" : a.getUnnamedPeople() + " unnamed";
+        return Stream.of(names(a.getClients().stream()), unnamed)
+                .filter(s -> !s.isEmpty()).collect(Collectors.joining(" + "));
     }
 
     private static String defaultTitle(Appointment a) {

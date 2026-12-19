@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
 import TableHead from "@mui/material/TableHead";
@@ -17,7 +18,7 @@ import LinearProgress from "@mui/material/LinearProgress";
 import AddIcon from "@mui/icons-material/PersonAdd";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import { ApiError, Doctor, api } from "@/lib/api";
+import { ApiError, Doctor, ROLE_LABEL, api } from "@/lib/api";
 import DoctorDialog from "@/components/DoctorDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useNotify } from "@/components/Notifier";
@@ -35,7 +36,7 @@ export default function DoctorsPage() {
     try {
       setDoctors(await api.doctors.list());
     } catch {
-      notify("Could not load doctors", "error");
+      notify("Could not load doctors and trainers", "error");
     } finally {
       setLoading(false);
     }
@@ -61,10 +62,10 @@ export default function DoctorsPage() {
   return (
     <Stack spacing={2} sx={{ maxWidth: 1100, mx: "auto" }}>
       <Stack direction="row" sx={{ alignItems: "center", gap: 2, flexWrap: "wrap" }}>
-        <Typography variant="h5" sx={{ fontWeight: 600, flexGrow: 1 }}>Doctors</Typography>
-        <Button variant="contained" startIcon={<AddIcon />}
+        <Typography variant="h5" sx={{ fontWeight: 600, flexGrow: 1 }}>Doctors & trainers</Typography>
+        <Button variant="contained" startIcon={<AddIcon />} disabled={loading}
           onClick={() => { setEditing(null); setDialogOpen(true); }}>
-          Add doctor
+          Add doctor or trainer
         </Button>
       </Stack>
 
@@ -75,6 +76,7 @@ export default function DoctorsPage() {
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
+                <TableCell>Role</TableCell>
                 <TableCell>Specialty</TableCell>
                 <TableCell>Type</TableCell>
                 <TableCell>Email</TableCell>
@@ -86,7 +88,13 @@ export default function DoctorsPage() {
             <TableBody>
               {doctors.map((d) => (
                 <TableRow key={d.id} hover>
-                  <TableCell>{d.fullName}</TableCell>
+                  <TableCell>
+                    <Box component="span" sx={{
+                      display: "inline-block", width: 12, height: 12, borderRadius: "50%", bgcolor: d.color, mr: 1,
+                    }} />
+                    {d.fullName}
+                  </TableCell>
+                  <TableCell>{ROLE_LABEL[d.role]}</TableCell>
                   <TableCell>{d.specialty ?? "—"}</TableCell>
                   <TableCell>{d.external ? "External" : "In-house"}</TableCell>
                   <TableCell>{d.email ?? "—"}</TableCell>
@@ -107,8 +115,8 @@ export default function DoctorsPage() {
               ))}
               {!loading && doctors.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 6, color: "text.secondary" }}>
-                    No doctors yet. Add in-house and external doctors to schedule doctor's appointments.
+                  <TableCell colSpan={8} align="center" sx={{ py: 6, color: "text.secondary" }}>
+                    Nobody here yet. Add the doctors and trainers who lead your appointments.
                   </TableCell>
                 </TableRow>
               )}
@@ -117,13 +125,13 @@ export default function DoctorsPage() {
         </TableContainer>
       </Paper>
 
-      <DoctorDialog open={dialogOpen} doctor={editing} onClose={() => setDialogOpen(false)}
+      <DoctorDialog open={dialogOpen} doctor={editing} usedColors={doctors.map((d) => d.color)} onClose={() => setDialogOpen(false)}
         onSaved={(d) => {
           setDialogOpen(false);
           notify(`${d.fullName} saved`);
           load();
         }} />
-      <ConfirmDialog open={!!toDelete} danger title="Delete doctor?" confirmLabel="Delete"
+      <ConfirmDialog open={!!toDelete} danger title={`Delete ${toDelete ? ROLE_LABEL[toDelete.role].toLowerCase() : ""}?`} confirmLabel="Delete"
         message={`${toDelete?.fullName} will be permanently deleted.`}
         onConfirm={remove} onCancel={() => setToDelete(null)} />
     </Stack>

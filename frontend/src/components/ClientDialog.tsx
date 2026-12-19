@@ -7,30 +7,26 @@ import DialogActions from "@mui/material/DialogActions";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import Stack from "@mui/material/Stack";
-import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
 import { ApiError, Client, ClientInput, api } from "@/lib/api";
-
-export const CLIENT_COLORS = [
-  "#1976d2", "#e91e63", "#4caf50", "#ff9800", "#9c27b0",
-  "#00acc1", "#f44336", "#795548", "#3f51b5", "#607d8b",
-];
+import ColorPicker, { CALENDAR_COLORS, leastUsedColor } from "@/components/ColorPicker";
 
 const empty: ClientInput = {
-  firstName: "", lastName: "", email: "", phone: "", notes: "", color: CLIENT_COLORS[0], active: true,
+  firstName: "", lastName: "", email: "", phone: "", notes: "", color: CALENDAR_COLORS[0], active: true,
 };
 
 interface Props {
   open: boolean;
   client?: Client | null;
+  /** Colors other clients have, so a new client gets a different one. */
+  usedColors: string[];
   onClose: () => void;
   onSaved: (c: Client) => void;
 }
 
-export default function ClientDialog({ open, client, onClose, onSaved }: Props) {
+export default function ClientDialog({ open, client, usedColors, onClose, onSaved }: Props) {
   const [form, setForm] = useState<ClientInput>(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -51,8 +47,9 @@ export default function ClientDialog({ open, client, onClose, onSaved }: Props) 
             color: client.color,
             active: client.active,
           }
-        : { ...empty, color: CLIENT_COLORS[Math.floor(Math.random() * CLIENT_COLORS.length)] },
+        : { ...empty, color: leastUsedColor(usedColors) },
     );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, client]);
 
   const set = (k: keyof ClientInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -95,22 +92,7 @@ export default function ClientDialog({ open, client, onClose, onSaved }: Props) 
           </Stack>
           <TextField label="Notes (goals, injuries, preferences…)" multiline minRows={3}
             value={form.notes} onChange={set("notes")} />
-          <Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              Calendar color
-            </Typography>
-            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-              {CLIENT_COLORS.map((c) => (
-                <Box key={c} role="button" aria-label={`color ${c}`}
-                  onClick={() => setForm((f) => ({ ...f, color: c }))}
-                  sx={{
-                    width: 28, height: 28, borderRadius: "50%", bgcolor: c, cursor: "pointer",
-                    outline: form.color === c ? "3px solid" : "none",
-                    outlineColor: "text.primary", outlineOffset: 2,
-                  }} />
-              ))}
-            </Stack>
-          </Box>
+          <ColorPicker value={form.color} onChange={(color) => setForm((f) => ({ ...f, color }))} />
           <FormControlLabel
             control={<Switch checked={form.active}
               onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} />}

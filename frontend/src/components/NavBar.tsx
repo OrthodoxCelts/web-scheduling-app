@@ -14,7 +14,7 @@ import PeopleIcon from "@mui/icons-material/People";
 const links = [
   { href: "/", label: "Calendar", icon: <CalendarMonthIcon /> },
   { href: "/clients", label: "Clients", icon: <PeopleIcon /> },
-  { href: "/doctors", label: "Doctors", icon: <MedicalServicesIcon /> },
+  { href: "/doctors", label: "Doctors & trainers", icon: <MedicalServicesIcon /> },
 ];
 
 export default function NavBar() {

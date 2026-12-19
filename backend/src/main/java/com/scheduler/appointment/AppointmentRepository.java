@@ -2,7 +2,6 @@ package com.scheduler.appointment;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,7 +17,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     Optional<Appointment> findById(Long id);
 
     @Query("""
-            select a from Appointment a join fetch a.clients left join fetch a.doctor
+            select a from Appointment a left join fetch a.clients left join fetch a.doctor
             where a.startTime < :to and a.endTime > :from
               and (:clientId is null or exists (select 1 from a.clients c where c.id = :clientId))
             order by a.startTime
@@ -28,7 +27,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                                   @Param("clientId") Long clientId);
 
     @Query("""
-            select a from Appointment a join fetch a.clients left join fetch a.doctor
+            select a from Appointment a left join fetch a.clients left join fetch a.doctor
             where a.startTime < :end and a.endTime > :start
               and a.status <> com.scheduler.appointment.AppointmentStatus.CANCELLED
               and (:excludeId is null or a.id <> :excludeId)
@@ -40,7 +39,11 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     boolean existsByDoctorId(Long doctorId);
 
-    @Modifying
-    @Query("delete from Appointment a where a.clients is empty")
-    void deleteWithoutClients();
+    /** Appointments that nobody but this client attends. */
+    @Query("""
+            select a from Appointment a
+            where a.unnamedPeople = 0 and size(a.clients) = 1
+              and exists (select 1 from a.clients c where c.id = :clientId)
+            """)
+    List<Appointment> findAttendedOnlyBy(@Param("clientId") Long clientId);
 }

@@ -8,11 +8,11 @@ import java.util.List;
 
 public interface DoctorRepository extends JpaRepository<Doctor, Long> {
 
-    /** In-house doctors first. */
+    /** Doctors, then trainers; in-house before external. */
     @Query("""
             select d from Doctor d
             where :activeOnly = false or d.active = true
-            order by d.external, d.lastName, d.firstName
+            order by d.role, d.external, d.lastName, d.firstName
             """)
     List<Doctor> list(@Param("activeOnly") boolean activeOnly);
 }

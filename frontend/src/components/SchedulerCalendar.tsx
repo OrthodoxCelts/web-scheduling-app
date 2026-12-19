@@ -9,11 +9,12 @@ import type {
 } from "@fullcalendar/core";
 import type { EventResizeDoneArg } from "@fullcalendar/interaction";
 import Box from "@mui/material/Box";
-import { Appointment, AppointmentKind, KIND_INFO, api, clientNames } from "@/lib/api";
+import { Appointment, AppointmentKind, ColorBy, ROLE_LABEL, api, appointmentColor, clientNames, textOn } from "@/lib/api";
 
 interface Props {
   /** Only these kinds are shown. */
   kinds: AppointmentKind[];
+  colorBy: ColorBy;
   onDropClient: (clientId: number, date: Date, allDay: boolean) => void;
   onSelectRange: (start: Date, end: Date, allDay: boolean) => void;
   onAppointmentClick: (w: Appointment) => void;
@@ -28,8 +29,9 @@ function renderEvent(arg: EventContentArg) {
     return <Box sx={{ px: 0.5, fontSize: 12 }}><b>{arg.timeText}</b> {arg.event.title}</Box>;
   }
   const doctor = a.doctor && `${a.doctor.fullName}${a.doctor.external ? " (external)" : ""}`;
+  const led = doctor && `${ROLE_LABEL[a.doctor!.role]}: ${doctor}`;
   const tooltip = [
-    `${arg.timeText} ${a.title}`, clientNames(a, Infinity), doctor && `With ${doctor}`, a.location,
+    `${arg.timeText} ${a.title}`, clientNames(a, Infinity), led, a.location,
   ].filter(Boolean).join("\n");
   return (
     <Box title={tooltip} sx={{ overflow: "hidden", px: 0.5, lineHeight: 1.25, fontSize: 12, width: "100%", height: "100%" }}>
@@ -65,16 +67,20 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
   const loadEvents = useCallback((info: EventSourceFuncArg) =>
     api.appointments.list(info.start, info.end).then(
       (list) =>
-        list.filter((a) => latest.current.kinds.includes(a.kind)).map((a) => ({
-          id: String(a.id),
-          title: clientNames(a),
-          start: a.start,
-          end: a.end,
-          backgroundColor: KIND_INFO[a.kind].color,
-          borderColor: KIND_INFO[a.kind].color,
-          classNames: [`status-${a.status.toLowerCase()}`],
-          extendedProps: { appointment: a },
-        })),
+        list.filter((a) => latest.current.kinds.includes(a.kind)).map((a) => {
+          const color = appointmentColor(a, latest.current.colorBy);
+          return {
+            id: String(a.id),
+            title: clientNames(a),
+            start: a.start,
+            end: a.end,
+            backgroundColor: color,
+            borderColor: color,
+            textColor: textOn(color),
+            classNames: [`status-${a.status.toLowerCase()}`],
+            extendedProps: { appointment: a },
+          };
+        }),
       (e) => {
         latest.current.onLoadError();
         throw e;
@@ -89,7 +95,7 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
       "& .fc .fc-button-primary:not(:disabled).fc-button-active": { bgcolor: "primary.dark" },
       "& .fc .fc-toolbar-title": { fontSize: "1.25rem", fontWeight: 600 },
       "& .fc-event": { cursor: "pointer" },
-      // Month view: filled blocks like the other views, so the kind's color is visible.
+      // Month view: filled blocks like the other views, so the color is visible.
       "& .fc-daygrid-event": { overflow: "hidden" },
       "& .status-cancelled": { opacity: 0.45, textDecoration: "line-through" },
       "& .status-completed": { opacity: 0.75 },

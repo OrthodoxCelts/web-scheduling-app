@@ -8,6 +8,7 @@ import com.scheduler.client.ClientService;
 import com.scheduler.common.ConflictException;
 import com.scheduler.doctor.Doctor;
 import com.scheduler.doctor.DoctorService;
+import com.scheduler.doctor.StaffRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -59,7 +60,7 @@ class AppointmentServiceTest {
     /** Request for clients first..last, 09:00-10:00. */
     private AppointmentRequest request(AppointmentKind kind, TrainingFormat format, Long doctorId,
                                        long first, long last, boolean allowOverlap) {
-        return new AppointmentRequest(kind, LongStream.rangeClosed(first, last).boxed().toList(), doctorId,
+        return new AppointmentRequest(kind, LongStream.rangeClosed(first, last).boxed().toList(), 0, doctorId,
                 format, kind == TRAINING ? TrainingType.HIIT : null, null, start, start.plusHours(1),
                 null, null, null, allowOverlap);
     }
@@ -107,7 +108,7 @@ class AppointmentServiceTest {
         assertRejected(request(TRAINING, INDIVIDUAL, null, 1, 5, false), "at most 4");
         assertRejected(request(TRAINING, GROUP, null, 1, 2, false), "at least 3");
         assertThatCode(() -> service.create(request(TRAINING, GROUP, null, 1, 20, false))).doesNotThrowAnyException();
-        assertRejected(request(DOCTOR_VISIT, null, 7L, 1, 2, false), "one client");
+        assertRejected(request(DOCTOR_VISIT, null, 7L, 1, 2, false), "one person");
     }
 
     @Test
@@ -175,15 +176,60 @@ class AppointmentServiceTest {
     void generatedTitleFollowsKindOnUpdate() {
         Appointment a = service.create(request(TRAINING, INDIVIDUAL, null, 1, 1, false));
         when(repo.findById(5L)).thenReturn(Optional.of(a));
-        var req = new AppointmentRequest(THERAPY, List.of(1L), null, null, null, "Hiit session",
+        var req = new AppointmentRequest(THERAPY, List.of(1L), 0, null, null, null, "Hiit session",
                 start, start.plusHours(1), null, null, null, false);
         assertThat(service.update(5L, req).getTitle()).isEqualTo("Physical therapy");
         assertThat(a.getTrainingFormat()).isNull();
     }
 
+    /** Request without named clients, 09:00-10:00. */
+    private AppointmentRequest unnamed(AppointmentKind kind, TrainingFormat format, Long doctorId, int people) {
+        return new AppointmentRequest(kind, List.of(), people, doctorId, format,
+                kind == TRAINING ? TrainingType.HIIT : null, null, start, start.plusHours(1),
+                null, null, null, false);
+    }
+
+    @Test
+    void leadersRunIndividualTrainingsInParallel() {
+        booked(existing(TRAINING, 7L, 0, 60, 11, 12, 13, 14), existing(TRAINING, 8L, 0, 60, 15, 16, 17),
+                existing(TRAINING, 9L, 0, 60, 18, 19, 20, 21));
+        assertThatCode(() -> service.create(request(TRAINING, INDIVIDUAL, 10L, 1, 4, false))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.create(request(TRAINING, INDIVIDUAL, 9L, 1, 4, false)))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("Doctor No9");
+    }
+
+    @Test
+    void bookingWithoutNamedClientsNeedsHeadcountAndLeader() {
+        Appointment a = service.create(unnamed(TRAINING, INDIVIDUAL, 7L, 4));
+        assertThat(a.getClients()).isEmpty();
+        assertThat(a.getHeadcount()).isEqualTo(4);
+        assertRejected(unnamed(TRAINING, INDIVIDUAL, 7L, 0), "how many people");
+        assertRejected(unnamed(TRAINING, INDIVIDUAL, 7L, 5), "at most 4");
+        assertRejected(unnamed(TRAINING, GROUP, 7L, 2), "at least 3");
+        assertRejected(unnamed(TRAINING, INDIVIDUAL, null, 2), "Choose the doctor or trainer");
+    }
+
+    @Test
+    void unnamedPeopleCountTowardsTherapyCapacity() {
+        Appointment other = existing(THERAPY, 8L, 0, 60, 11);
+        other.setUnnamedPeople(2);
+        booked(other);
+        assertThatCode(() -> service.create(unnamed(THERAPY, null, 7L, 1))).doesNotThrowAnyException();
+        assertRejected(unnamed(THERAPY, null, 7L, 2), "3 already booked");
+    }
+
+    @Test
+    void trainersCannotPerformDoctorVisits() {
+        Doctor trainer = doctor(7);
+        trainer.setRole(StaffRole.TRAINER);
+        when(doctors.get(7L)).thenReturn(trainer);
+        assertRejected(request(DOCTOR_VISIT, null, 7L, 1, 1, false), "not a trainer");
+        assertThatCode(() -> service.create(request(TRAINING, INDIVIDUAL, 7L, 1, 1, false))).doesNotThrowAnyException();
+    }
+
     @Test
     void rejectsEndBeforeStart() {
-        var bad = new AppointmentRequest(THERAPY, List.of(1L), null, null, null, null,
+        var bad = new AppointmentRequest(THERAPY, List.of(1L), 0, null, null, null, null,
                 start, start.minusMinutes(5), null, null, null, false);
         assertRejected(bad, "after start");
     }

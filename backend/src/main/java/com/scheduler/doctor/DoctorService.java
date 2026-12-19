@@ -30,7 +30,7 @@ public class DoctorService {
     @Transactional(readOnly = true)
     public Doctor get(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Doctor " + id + " not found"));
+                .orElseThrow(() -> new NotFoundException("Doctor or trainer " + id + " not found"));
     }
 
     public Doctor create(DoctorRequest req) {
@@ -57,6 +57,8 @@ public class DoctorService {
     private static void apply(Doctor d, DoctorRequest req) {
         d.setFirstName(req.firstName().trim());
         d.setLastName(req.lastName().trim());
+        if (req.role() != null) d.setRole(req.role());
+        if (StringUtils.hasText(req.color())) d.setColor(req.color());
         d.setSpecialty(blankToNull(req.specialty()));
         d.setEmail(blankToNull(req.email()));
         d.setPhone(blankToNull(req.phone()));

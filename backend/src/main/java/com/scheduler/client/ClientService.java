@@ -46,9 +46,9 @@ public class ClientService {
 
     /** Removes the client from shared appointments and deletes appointments that were theirs alone. */
     public void delete(Long id) {
-        repository.delete(get(id));
-        repository.flush(); // the database cascades the delete to appointment_client
-        appointments.deleteWithoutClients();
+        Client c = get(id);
+        appointments.deleteAll(appointments.findAttendedOnlyBy(id));
+        repository.delete(c); // the database cascades the delete to appointment_client
     }
 
     private static void apply(Client c, ClientRequest req) {

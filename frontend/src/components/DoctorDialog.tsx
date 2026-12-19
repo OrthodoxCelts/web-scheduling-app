@@ -10,20 +10,25 @@ import Stack from "@mui/material/Stack";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
-import { ApiError, Doctor, DoctorInput, api } from "@/lib/api";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import { ApiError, Doctor, DoctorInput, ROLE_LABEL, StaffRole, api } from "@/lib/api";
+import ColorPicker, { CALENDAR_COLORS, leastUsedColor } from "@/components/ColorPicker";
 
 const empty: DoctorInput = {
-  firstName: "", lastName: "", specialty: "", email: "", phone: "", external: false, active: true,
+  firstName: "", lastName: "", role: "DOCTOR", color: CALENDAR_COLORS[0], specialty: "", email: "", phone: "", external: false, active: true,
 };
 
 interface Props {
   open: boolean;
   doctor?: Doctor | null;
+  /** Colors other doctors and trainers have, so a new one gets a different color. */
+  usedColors: string[];
   onClose: () => void;
   onSaved: (d: Doctor) => void;
 }
 
-export default function DoctorDialog({ open, doctor, onClose, onSaved }: Props) {
+export default function DoctorDialog({ open, doctor, usedColors, onClose, onSaved }: Props) {
   const [form, setForm] = useState<DoctorInput>(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -38,14 +43,17 @@ export default function DoctorDialog({ open, doctor, onClose, onSaved }: Props) 
         ? {
             firstName: doctor.firstName,
             lastName: doctor.lastName,
+            role: doctor.role,
+            color: doctor.color,
             email: doctor.email ?? "",
             phone: doctor.phone ?? "",
             specialty: doctor.specialty ?? "",
             external: doctor.external,
             active: doctor.active,
           }
-        : empty,
+        : { ...empty, color: leastUsedColor(usedColors) },
     );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, doctor]);
 
   const set = (k: keyof DoctorInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -70,17 +78,22 @@ export default function DoctorDialog({ open, doctor, onClose, onSaved }: Props) 
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{doctor ? "Edit doctor" : "New doctor"}</DialogTitle>
+      <DialogTitle>{`${doctor ? "Edit" : "New"} ${ROLE_LABEL[form.role].toLowerCase()}`}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
+          <ToggleButtonGroup exclusive fullWidth size="small" color="primary" value={form.role} aria-label="Role"
+            onChange={(_, role: StaffRole | null) => role && setForm((f) => ({ ...f, role }))}>
+            <ToggleButton value="DOCTOR" sx={{ textTransform: "none" }}>Doctor</ToggleButton>
+            <ToggleButton value="TRAINER" sx={{ textTransform: "none" }}>Trainer</ToggleButton>
+          </ToggleButtonGroup>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField label="First name" required fullWidth autoFocus value={form.firstName}
               onChange={set("firstName")} error={!!errors.firstName} helperText={errors.firstName} />
             <TextField label="Last name" required fullWidth value={form.lastName}
               onChange={set("lastName")} error={!!errors.lastName} helperText={errors.lastName} />
           </Stack>
-          <TextField label="Specialty" value={form.specialty} placeholder="Orthopedics, physiotherapy…"
+          <TextField label="Specialty" value={form.specialty} placeholder={form.role === "TRAINER" ? "Strength, yoga…" : "Orthopedics, physiotherapy…"}
             onChange={set("specialty")} error={!!errors.specialty} helperText={errors.specialty} />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField label="Email" type="email" fullWidth value={form.email}
@@ -88,10 +101,11 @@ export default function DoctorDialog({ open, doctor, onClose, onSaved }: Props) 
             <TextField label="Phone" fullWidth value={form.phone}
               onChange={set("phone")} error={!!errors.phone} helperText={errors.phone} />
           </Stack>
+          <ColorPicker value={form.color} onChange={(color) => setForm((f) => ({ ...f, color }))} />
           <FormControlLabel
             control={<Switch checked={form.external}
               onChange={(e) => setForm((f) => ({ ...f, external: e.target.checked }))} />}
-            label="External doctor (not part of our practice)" />
+            label="External (not part of our practice)" />
           <FormControlLabel
             control={<Switch checked={form.active}
               onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} />}

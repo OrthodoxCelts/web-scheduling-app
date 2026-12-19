@@ -27,7 +27,11 @@ public class Appointment {
     @OrderBy("lastName, firstName")
     private Set<Client> clients = new LinkedHashSet<>();
 
-    /** Who performs the appointment. Required for doctor visits, optional otherwise. */
+    /** How many more people attend who aren't in the client list. */
+    @Column(name = "unnamed_people", nullable = false)
+    private int unnamedPeople;
+
+    /** The doctor or trainer who leads the appointment. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "doctor_id")
     private Doctor doctor;
@@ -76,6 +80,10 @@ public class Appointment {
     public AppointmentKind getKind() { return kind; }
     public void setKind(AppointmentKind kind) { this.kind = kind; }
     public Set<Client> getClients() { return clients; }
+    public int getUnnamedPeople() { return unnamedPeople; }
+    public void setUnnamedPeople(int unnamedPeople) { this.unnamedPeople = unnamedPeople; }
+    /** Everyone attending, named or not. */
+    public int getHeadcount() { return clients.size() + unnamedPeople; }
     public Doctor getDoctor() { return doctor; }
     public void setDoctor(Doctor doctor) { this.doctor = doctor; }
     public String getTitle() { return title; }

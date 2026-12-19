@@ -9,30 +9,38 @@ Schedule physical therapy, trainings and doctor's appointments for your clients 
 ## Features
 
 - **Clients:** add, edit, search, deactivate and delete clients (name, email, phone, notes, calendar color).
-- **Doctors:** add, edit, deactivate and delete doctors, marked as in-house or external.
+- **Doctors & trainers:** add, edit, deactivate and delete the people who lead appointments, each with a
+  role, a calendar color, and marked as in-house or external.
 - **Three kinds of appointment:**
 
-  | Kind                 | People                                                  | Doctor   |
+  | Kind                 | People                                                  | Led by   |
   |----------------------|---------------------------------------------------------|----------|
   | Physical therapy     | 1–4 at the same time, across all overlapping sessions (the form points out more than the usual 2) | optional |
   | Training, individual | 1–4                                                     | optional |
   | Training, group      | 3 or more                                               | optional |
-  | Doctor's appointment | 1                                                       | required, in-house or external |
+  | Doctor's appointment | 1                                                       | required, a doctor (in-house or external) |
 
-- **Calendar:** month, week and day views. Appointments are colored by kind, with a dot in each client's color.
-  Click a kind above the calendar to hide or show it.
+  A doctor or a trainer can lead therapy and trainings.
+- **Parallel appointments:** several doctors and trainers can each have their own appointment at the same
+  time, for example four individual trainings with up to 4 people each. *Save and add another at this time*
+  keeps the form open for the next one.
+- **People without names:** enter how many people are coming instead of (or on top of) picking clients.
+  They count towards the limits. An appointment without any named client needs a doctor or trainer.
+- **Calendar:** month, week and day views. Appointments take the color of their doctor or trainer, or of their
+  (first) client; switch with *Color by*. Dots show each client's color. Click a kind above the calendar to hide or show it.
 - **Three ways to schedule:**
   1. **Drag a client** from the left sidebar and drop them on a day and time. A pre-filled form opens
      so you can review it. Turn on *Save instantly on drop* to skip the form and use the default
      duration and kind set in the sidebar. Group trainings and doctor's appointments always open the form.
-  2. **Click or drag over empty time** on the calendar to open the form with that time range.
+  2. **Click or drag over empty time** on the calendar to open the form. A click starts with 60 minutes;
+     dragging over more than 30 minutes uses the range you dragged.
   3. **The orange + button** opens the full form: kind, clients, doctor, title, day, start time,
      duration, location and notes.
 - **Rescheduling:** drag an appointment to move it, or drag its bottom edge to change its length.
   Click an appointment to edit it, change its status (scheduled, completed, cancelled, no-show) or delete it.
-- **Double-booking protection:** when a client or doctor is already booked at that time, the app asks
-  whether you want to schedule anyway. Different doctors can work in parallel, and therapy sessions
-  can share a doctor. Appointments without a doctor are treated as led by the same person.
+- **Double-booking protection:** when a client, doctor or trainer is already booked at that time, the app asks
+  whether you want to schedule anyway. Therapy sessions can share a leader.
+  Appointments without a leader are treated as led by the same person.
   Cancelled appointments don't count. The limit of 4 people in therapy can't be overridden.
 
 ## Run with Docker
@@ -83,10 +91,10 @@ Set `BACKEND_URL` to change the target (default `http://localhost:8080`).
 | POST   | `/api/clients`             | Create a client                                     |
 | PUT    | `/api/clients/{id}`        | Update a client                                     |
 | DELETE | `/api/clients/{id}`        | Delete a client and the appointments only they attend |
-| GET    | `/api/doctors?activeOnly=` | List doctors                                        |
-| POST   | `/api/doctors`             | Create a doctor (`external: true` if not in-house)  |
-| PUT    | `/api/doctors/{id}`        | Update a doctor                                     |
-| DELETE | `/api/doctors/{id}`        | Delete a doctor without appointments                |
+| GET    | `/api/doctors?activeOnly=` | List doctors and trainers                           |
+| POST   | `/api/doctors`             | Create a doctor or trainer (`role`: `DOCTOR` or `TRAINER`) |
+| PUT    | `/api/doctors/{id}`        | Update a doctor or trainer                          |
+| DELETE | `/api/doctors/{id}`        | Delete a doctor or trainer without appointments     |
 | GET    | `/api/appointments?from=&to=&clientId=` | Appointments in a time range (ISO-8601) |
 | POST   | `/api/appointments`        | Create an appointment (`allowOverlap: true` to double-book) |
 | PUT    | `/api/appointments/{id}`   | Update an appointment                               |
@@ -95,6 +103,8 @@ Set `BACKEND_URL` to change the target (default `http://localhost:8080`).
 
 `kind` is `THERAPY`, `TRAINING` or `DOCTOR_VISIT`. Trainings also need `trainingFormat`
 (`INDIVIDUAL` or `GROUP`) and `trainingType`; doctor visits need `doctorId`.
+`doctorId` is the leader, a doctor or a trainer. Send `clientIds: []` with `unnamedPeople` and `doctorId` to book
+without named clients.
 
 Errors use RFC 7807 problem details: `400` validation (with per-field `errors`) and headcount limits,
 `404` not found, `409` double booking, duplicate email or deleting a doctor who has appointments.
@@ -114,13 +124,13 @@ curl -X POST localhost:8080/api/appointments -H 'Content-Type: application/json'
 ```
 backend/   Spring Boot service
   src/main/java/com/scheduler/client    Client entity, repository, service, controller
-  src/main/java/com/scheduler/doctor    Doctor entity, repository, service, controller
+  src/main/java/com/scheduler/doctor    Doctor entity (doctors and trainers), repository, service, controller
   src/main/java/com/scheduler/appointment  Appointment entity, repository, service (scheduling rules), controller
   src/main/resources/db/migration       Flyway SQL migrations
 frontend/  Next.js app
   src/app/page.tsx                      Calendar page
   src/app/clients/page.tsx              Client management
-  src/app/doctors/page.tsx              Doctor management
+  src/app/doctors/page.tsx              Doctor and trainer management
   src/components/                       Calendar, sidebar, dialogs
   src/lib/api.ts                        Typed API client
 ```

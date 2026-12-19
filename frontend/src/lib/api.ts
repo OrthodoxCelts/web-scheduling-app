@@ -8,10 +8,10 @@ export type AppointmentStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NO_SH
 
 export const APPOINTMENT_KINDS: AppointmentKind[] = ["THERAPY", "TRAINING", "DOCTOR_VISIT"];
 
-export const KIND_INFO: Record<AppointmentKind, { label: string; color: string }> = {
-  THERAPY: { label: "Physical therapy", color: "#00796b" },
-  TRAINING: { label: "Training", color: "#c2410c" },
-  DOCTOR_VISIT: { label: "Doctor's appointment", color: "#1565c0" },
+export const KIND_INFO: Record<AppointmentKind, { label: string }> = {
+  THERAPY: { label: "Physical therapy" },
+  TRAINING: { label: "Training" },
+  DOCTOR_VISIT: { label: "Doctor's appointment" },
 };
 
 export const TRAINING_TYPES: TrainingType[] = [
@@ -58,11 +58,18 @@ export type ClientInput = Pick<Client, "firstName" | "lastName" | "color" | "act
   notes?: string | null;
 };
 
+export type StaffRole = "DOCTOR" | "TRAINER";
+
+export const ROLE_LABEL: Record<StaffRole, string> = { DOCTOR: "Doctor", TRAINER: "Trainer" };
+
+/** Someone who leads appointments: a doctor or a trainer. */
 export interface Doctor {
   id: number;
   firstName: string;
   lastName: string;
   fullName: string;
+  role: StaffRole;
+  color: string;
   specialty: string | null;
   email: string | null;
   phone: string | null;
@@ -70,7 +77,7 @@ export interface Doctor {
   active: boolean;
 }
 
-export type DoctorInput = Pick<Doctor, "firstName" | "lastName" | "external" | "active"> & {
+export type DoctorInput = Pick<Doctor, "firstName" | "lastName" | "role" | "color" | "external" | "active"> & {
   specialty?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -80,7 +87,9 @@ export interface Appointment {
   id: number;
   kind: AppointmentKind;
   clients: Pick<Client, "id" | "fullName" | "color">[];
-  doctor: Pick<Doctor, "id" | "fullName" | "external"> | null;
+  /** People who attend but aren't in the client list. */
+  unnamedPeople: number;
+  doctor: Pick<Doctor, "id" | "fullName" | "role" | "color" | "external"> | null;
   trainingFormat: TrainingFormat | null;
   trainingType: TrainingType | null;
   title: string;
@@ -94,6 +103,7 @@ export interface Appointment {
 export interface AppointmentInput {
   kind: AppointmentKind;
   clientIds: number[];
+  unnamedPeople?: number;
   doctorId?: number;
   trainingFormat?: TrainingFormat;
   trainingType?: TrainingType;
@@ -106,10 +116,30 @@ export interface AppointmentInput {
   allowOverlap?: boolean;
 }
 
-/** "Ana Kovac, Ivan Horvat +2" */
+/** "Ana Kovac, Ivan Horvat +2", or "3 people (no names)" when no client is named. */
 export const clientNames = (a: Appointment, max = 2) => {
+  if (a.clients.length === 0) return `${a.unnamedPeople} ${a.unnamedPeople === 1 ? "person" : "people"} (no names)`;
   const names = a.clients.slice(0, max).map((c) => c.fullName).join(", ");
-  return a.clients.length > max ? `${names} +${a.clients.length - max}` : names;
+  const more = Math.max(0, a.clients.length - max) + a.unnamedPeople;
+  return more > 0 ? `${names} +${more}` : names;
+};
+
+/** Whose color an appointment takes on the calendar. */
+export type ColorBy = "leader" | "client";
+
+/** Uses the other person's color when the chosen one isn't set on the appointment. */
+export const appointmentColor = (a: Appointment, by: ColorBy) => {
+  const leader = a.doctor?.color;
+  const client = a.clients[0]?.color;
+  return (by === "leader" ? leader ?? client : client ?? leader) ?? "#607d8b";
+};
+
+/** Black or white, whichever reads well on the given #rrggbb background. */
+export const textOn = (hex: string) => {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#000000" : "#ffffff";
 };
 
 /** Error carrying the HTTP status and Spring's ProblemDetail fields. */
