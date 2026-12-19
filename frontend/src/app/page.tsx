@@ -9,11 +9,14 @@ import Stack from "@mui/material/Stack";
 import Paper from "@mui/material/Paper";
 import Fab from "@mui/material/Fab";
 import Tooltip from "@mui/material/Tooltip";
+import Chip from "@mui/material/Chip";
 import AddIcon from "@mui/icons-material/Add";
-import { ApiError, Client, Workout, api } from "@/lib/api";
+import {
+  APPOINTMENT_KINDS, ApiError, Appointment, AppointmentKind, Client, Doctor, KIND_INFO, api, clientNames, partyLimits,
+} from "@/lib/api";
 import SchedulerCalendar from "@/components/SchedulerCalendar";
 import ClientSidebar, { DropSettings } from "@/components/ClientSidebar";
-import WorkoutDialog, { WorkoutDraft } from "@/components/WorkoutDialog";
+import AppointmentDialog, { AppointmentDraft } from "@/components/AppointmentDialog";
 import ClientDialog from "@/components/ClientDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useNotify } from "@/components/Notifier";
@@ -31,9 +34,13 @@ export default function CalendarPage() {
   const notify = useNotify();
   const calendarRef = useRef<FullCalendar>(null);
   const [clients, setClients] = useState<Client[]>([]);
-  const [settings, setSettings] = useState<DropSettings>({ duration: 60, type: "STRENGTH", quickDrop: false });
-  const [draft, setDraft] = useState<WorkoutDraft>({});
-  const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [settings, setSettings] = useState<DropSettings>({
+    duration: 60, kind: "THERAPY", trainingFormat: "INDIVIDUAL", trainingType: "STRENGTH", quickDrop: false,
+  });
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [kinds, setKinds] = useState<AppointmentKind[]>(APPOINTMENT_KINDS);
+  const [draft, setDraft] = useState<AppointmentDraft>({});
+  const [appointmentOpen, setAppointmentOpen] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
 
@@ -45,9 +52,20 @@ export default function CalendarPage() {
 
   useEffect(loadClients, [loadClients]);
 
-  const openDialog = (d: WorkoutDraft) => {
+  useEffect(() => {
+    api.doctors.list().then(setDoctors).catch(() => notify("Could not load doctors", "error"));
+  }, [notify]);
+
+  useEffect(() => {
+    calendarRef.current?.getApi().refetchEvents();
+  }, [kinds]);
+
+  const toggleKind = (k: AppointmentKind) =>
+    setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
+
+  const openDialog = (d: AppointmentDraft) => {
     setDraft(d);
-    setWorkoutOpen(true);
+    setAppointmentOpen(true);
   };
 
   /** Runs an API call; on a double-booking (409) asks whether to proceed anyway. */
@@ -82,17 +100,21 @@ export default function CalendarPage() {
   const handleDropClient = (clientId: number, date: Date, allDay: boolean) => {
     const start = allDay ? dayjs(date).hour(DEFAULT_HOUR).minute(0) : dayjs(date);
     const end = start.add(settings.duration, "minute");
-    if (!settings.quickDrop) {
+    const { kind, trainingFormat, trainingType } = settings;
+    // One dropped client isn't enough for a group training, and a doctor's appointment needs a doctor.
+    const needsForm = kind === "DOCTOR_VISIT" || partyLimits(kind, trainingFormat).min > 1;
+    if (!settings.quickDrop || needsForm) {
       openDialog({ clientId, start, end });
       return;
     }
     const client = clients.find((c) => c.id === clientId);
     withConflictCheck(
       (allowOverlap) =>
-        api.workouts.create({
-          clientId, type: settings.type, start: start.format(), end: end.format(), allowOverlap,
+        api.appointments.create({
+          kind, clientIds: [clientId], start: start.format(), end: end.format(), allowOverlap,
+          ...(kind === "TRAINING" && { trainingFormat, trainingType }),
         }),
-      `Scheduled ${client?.fullName ?? "workout"} on ${start.format("ddd D MMM, HH:mm")}`,
+      `Scheduled ${client?.fullName ?? "appointment"} on ${start.format("ddd D MMM, HH:mm")}`,
     );
   };
 
@@ -103,14 +125,14 @@ export default function CalendarPage() {
     openDialog({ start, end });
   };
 
-  // Existing workout dragged to another slot or resized.
-  const handleWorkoutMoved = (info: EventDropArg | EventResizeDoneArg) => {
-    const w = info.event.extendedProps.workout as Workout;
+  // Existing appointment dragged to another slot or resized.
+  const handleAppointmentMoved = (info: EventDropArg | EventResizeDoneArg) => {
+    const w = info.event.extendedProps.appointment as Appointment;
     const start = dayjs(info.event.start!);
     const end = info.event.end ? dayjs(info.event.end) : start.add(dayjs(w.end).diff(w.start, "minute"), "minute");
     withConflictCheck(
-      (allowOverlap) => api.workouts.reschedule(w.id, start.format(), end.format(), allowOverlap),
-      `${w.clientName} moved to ${start.format("ddd D MMM, HH:mm")}`,
+      (allowOverlap) => api.appointments.reschedule(w.id, start.format(), end.format(), allowOverlap),
+      `${clientNames(w)} moved to ${start.format("ddd D MMM, HH:mm")}`,
       info.revert,
     );
   };
@@ -122,39 +144,57 @@ export default function CalendarPage() {
           onAddClient={() => setClientOpen(true)} />
       </Box>
 
-      <Paper variant="outlined" sx={{ flex: 1, p: 2, minHeight: 600, position: "relative" }}>
-        <SchedulerCalendar
-          ref={calendarRef}
-          onDropClient={handleDropClient}
-          onSelectRange={handleSelectRange}
-          onWorkoutClick={(workout) => openDialog({ workout })}
-          onWorkoutMoved={handleWorkoutMoved}
-          onLoadError={() => notify("Could not load workouts", "error")}
-        />
+      <Paper variant="outlined" sx={{
+        flex: 1, minWidth: 0, p: 2, minHeight: 600, display: "flex", flexDirection: "column", gap: 1.5,
+      }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+          {APPOINTMENT_KINDS.map((k) => {
+            const on = kinds.includes(k);
+            return (
+              <Chip key={k} size="small" label={KIND_INFO[k].label} onClick={() => toggleKind(k)}
+                aria-pressed={on} variant={on ? "filled" : "outlined"}
+                sx={{
+                  color: on ? "#fff" : KIND_INFO[k].color, borderColor: KIND_INFO[k].color,
+                  "&, &:hover, &.Mui-focusVisible": { bgcolor: on ? KIND_INFO[k].color : "transparent" },
+                }} />
+            );
+          })}
+        </Stack>
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <SchedulerCalendar
+            kinds={kinds}
+            ref={calendarRef}
+            onDropClient={handleDropClient}
+            onSelectRange={handleSelectRange}
+            onAppointmentClick={(appointment) => openDialog({ appointment })}
+            onAppointmentMoved={handleAppointmentMoved}
+            onLoadError={() => notify("Could not load appointments", "error")}
+          />
+        </Box>
       </Paper>
 
-      <Tooltip title="Schedule a workout">
-        <Fab color="secondary" aria-label="schedule workout" onClick={() => openDialog({})}
+      <Tooltip title="Schedule an appointment">
+        <Fab color="secondary" aria-label="schedule appointment" onClick={() => openDialog({})}
           sx={{ position: "fixed", right: 24, bottom: 24, zIndex: 10 }}>
           <AddIcon />
         </Fab>
       </Tooltip>
 
-      <WorkoutDialog
-        open={workoutOpen}
+      <AppointmentDialog
+        open={appointmentOpen}
         draft={draft}
         clients={clients}
-        defaultDuration={settings.duration}
-        defaultType={settings.type}
-        onClose={() => setWorkoutOpen(false)}
+        doctors={doctors}
+        defaults={settings}
+        onClose={() => setAppointmentOpen(false)}
         onSaved={(w) => {
-          setWorkoutOpen(false);
-          notify(`${draft.workout ? "Updated" : "Scheduled"} ${w.clientName} on ${dayjs(w.start).format("ddd D MMM, HH:mm")}`);
+          setAppointmentOpen(false);
+          notify(`${draft.appointment ? "Updated" : "Scheduled"} ${clientNames(w)} on ${dayjs(w.start).format("ddd D MMM, HH:mm")}`);
           refetch();
         }}
         onDeleted={() => {
-          setWorkoutOpen(false);
-          notify("Workout deleted");
+          setAppointmentOpen(false);
+          notify("Appointment deleted");
           refetch();
         }}
       />

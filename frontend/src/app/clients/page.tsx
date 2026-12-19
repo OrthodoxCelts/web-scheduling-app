@@ -140,7 +140,7 @@ export default function ClientsPage() {
           load(query);
         }} />
       <ConfirmDialog open={!!toDelete} danger title="Delete client?" confirmLabel="Delete"
-        message={`${toDelete?.fullName} and all of their scheduled workouts will be permanently deleted.`}
+        message={`${toDelete?.fullName} and their own appointments will be permanently deleted. They will be removed from appointments shared with other clients.`}
         onConfirm={remove} onCancel={() => setToDelete(null)} />
     </Stack>
   );

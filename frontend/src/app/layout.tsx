@@ -5,7 +5,7 @@ import NavBar from "@/components/NavBar";
 
 export const metadata: Metadata = {
   title: "Web scheduling app",
-  description: "Schedule workouts for your clients",
+  description: "Schedule physical therapy, trainings and doctor's appointments",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

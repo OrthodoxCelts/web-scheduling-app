@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef, useRef } from "react";
+import { forwardRef, useCallback, useRef } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -9,27 +9,42 @@ import type {
 } from "@fullcalendar/core";
 import type { EventResizeDoneArg } from "@fullcalendar/interaction";
 import Box from "@mui/material/Box";
-import { Workout, api, label } from "@/lib/api";
+import { Appointment, AppointmentKind, KIND_INFO, api, clientNames } from "@/lib/api";
 
 interface Props {
+  /** Only these kinds are shown. */
+  kinds: AppointmentKind[];
   onDropClient: (clientId: number, date: Date, allDay: boolean) => void;
   onSelectRange: (start: Date, end: Date, allDay: boolean) => void;
-  onWorkoutClick: (w: Workout) => void;
-  onWorkoutMoved: (info: EventDropArg | EventResizeDoneArg) => void;
+  onAppointmentClick: (w: Appointment) => void;
+  onAppointmentMoved: (info: EventDropArg | EventResizeDoneArg) => void;
   onLoadError: () => void;
 }
 
 function renderEvent(arg: EventContentArg) {
-  const w = arg.event.extendedProps.workout as Workout | undefined;
-  if (!w) {
+  const a = arg.event.extendedProps.appointment as Appointment | undefined;
+  if (!a) {
     // Drag preview of a client coming from the sidebar.
     return <Box sx={{ px: 0.5, fontSize: 12 }}><b>{arg.timeText}</b> {arg.event.title}</Box>;
   }
+  const doctor = a.doctor && `${a.doctor.fullName}${a.doctor.external ? " (external)" : ""}`;
+  const tooltip = [
+    `${arg.timeText} ${a.title}`, clientNames(a, Infinity), doctor && `With ${doctor}`, a.location,
+  ].filter(Boolean).join("\n");
   return (
-    <Box sx={{ overflow: "hidden", px: 0.5, lineHeight: 1.25, fontSize: 12 }}>
-      <b>{arg.timeText}</b> {w.clientName}
+    <Box title={tooltip} sx={{ overflow: "hidden", px: 0.5, lineHeight: 1.25, fontSize: 12, width: "100%", height: "100%" }}>
+      <Box component="span" sx={{ display: "inline-flex", gap: "2px", mr: 0.5 }}>
+        {a.clients.slice(0, 4).map((c) => (
+          <Box key={c.id} component="span"
+            sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: c.color, border: "1px solid #fff" }} />
+        ))}
+      </Box>
+      <b>{arg.timeText}</b> {clientNames(a)}
       {arg.view.type !== "dayGridMonth" && (
-        <Box sx={{ opacity: 0.9 }}>{w.title !== `${label(w.type)} session` ? w.title : label(w.type)}</Box>
+        <>
+          <Box sx={{ opacity: 0.9 }}>{a.title}</Box>
+          {doctor && <Box sx={{ opacity: 0.9 }}>{doctor}</Box>}
+        </>
       )}
     </Box>
   );
@@ -43,28 +58,28 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
   const p = {
     onDropClient: (...a: Parameters<Props["onDropClient"]>) => latest.current.onDropClient(...a),
     onSelectRange: (...a: Parameters<Props["onSelectRange"]>) => latest.current.onSelectRange(...a),
-    onWorkoutClick: (...a: Parameters<Props["onWorkoutClick"]>) => latest.current.onWorkoutClick(...a),
-    onWorkoutMoved: (...a: Parameters<Props["onWorkoutMoved"]>) => latest.current.onWorkoutMoved(...a),
-    onLoadError: () => latest.current.onLoadError(),
+    onAppointmentClick: (...a: Parameters<Props["onAppointmentClick"]>) => latest.current.onAppointmentClick(...a),
+    onAppointmentMoved: (...a: Parameters<Props["onAppointmentMoved"]>) => latest.current.onAppointmentMoved(...a),
   };
-  const loadEvents = (info: EventSourceFuncArg) =>
-    api.workouts.list(info.start, info.end).then(
-      (ws) =>
-        ws.map((w) => ({
-          id: String(w.id),
-          title: w.clientName,
-          start: w.start,
-          end: w.end,
-          backgroundColor: w.clientColor,
-          borderColor: w.clientColor,
-          classNames: [`status-${w.status.toLowerCase()}`],
-          extendedProps: { workout: w },
+  // Stable identity: a new function would make FullCalendar drop and reload all events on every render.
+  const loadEvents = useCallback((info: EventSourceFuncArg) =>
+    api.appointments.list(info.start, info.end).then(
+      (list) =>
+        list.filter((a) => latest.current.kinds.includes(a.kind)).map((a) => ({
+          id: String(a.id),
+          title: clientNames(a),
+          start: a.start,
+          end: a.end,
+          backgroundColor: KIND_INFO[a.kind].color,
+          borderColor: KIND_INFO[a.kind].color,
+          classNames: [`status-${a.status.toLowerCase()}`],
+          extendedProps: { appointment: a },
         })),
       (e) => {
-        p.onLoadError();
+        latest.current.onLoadError();
         throw e;
       },
-    );
+    ), []);
 
   return (
     <Box sx={{
@@ -74,6 +89,8 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
       "& .fc .fc-button-primary:not(:disabled).fc-button-active": { bgcolor: "primary.dark" },
       "& .fc .fc-toolbar-title": { fontSize: "1.25rem", fontWeight: 600 },
       "& .fc-event": { cursor: "pointer" },
+      // Month view: filled blocks like the other views, so the kind's color is visible.
+      "& .fc-daygrid-event": { overflow: "hidden" },
       "& .status-cancelled": { opacity: 0.45, textDecoration: "line-through" },
       "& .status-completed": { opacity: 0.75 },
       "& .status-no_show": { opacity: 0.6, backgroundImage: "repeating-linear-gradient(45deg, transparent 0 6px, rgba(255,255,255,.35) 6px 12px)" },
@@ -100,6 +117,8 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
         selectable
         selectMirror
         dayMaxEvents
+        eventDisplay="block"
+        slotEventOverlap={false} // parallel appointments sit side by side
         events={loadEvents}
         eventContent={renderEvent}
         drop={(info: DropArg) =>
@@ -108,9 +127,9 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
           info.view.calendar.unselect();
           p.onSelectRange(info.start, info.end, info.allDay);
         }}
-        eventClick={(info: EventClickArg) => p.onWorkoutClick(info.event.extendedProps.workout as Workout)}
-        eventDrop={p.onWorkoutMoved}
-        eventResize={p.onWorkoutMoved}
+        eventClick={(info: EventClickArg) => p.onAppointmentClick(info.event.extendedProps.appointment as Appointment)}
+        eventDrop={p.onAppointmentMoved}
+        eventResize={p.onAppointmentMoved}
       />
     </Box>
   );

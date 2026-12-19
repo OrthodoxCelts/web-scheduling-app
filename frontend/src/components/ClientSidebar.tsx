@@ -17,11 +17,15 @@ import Tooltip from "@mui/material/Tooltip";
 import SearchIcon from "@mui/icons-material/Search";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
-import { Client, WORKOUT_TYPES, WorkoutType, label } from "@/lib/api";
+import {
+  APPOINTMENT_KINDS, AppointmentKind, Client, KIND_INFO, TRAINING_TYPES, TrainingFormat, TrainingType, label,
+} from "@/lib/api";
 
 export interface DropSettings {
   duration: number;
-  type: WorkoutType;
+  kind: AppointmentKind;
+  trainingFormat: TrainingFormat;
+  trainingType: TrainingType;
   quickDrop: boolean; // true: create immediately on drop; false: open the dialog pre-filled
 }
 
@@ -65,7 +69,7 @@ export default function ClientSidebar({ clients, settings, onSettingsChange, onA
       <Box>
         <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Clients</Typography>
         <Typography variant="body2" color="text.secondary">
-          Drag a client onto the calendar to schedule a workout at that day and time.
+          Drag a client onto the calendar to schedule an appointment at that day and time.
         </Typography>
       </Box>
 
@@ -102,17 +106,28 @@ export default function ClientSidebar({ clients, settings, onSettingsChange, onA
 
       <Divider />
       <Typography variant="subtitle2">When dropping a client</Typography>
-      <Stack direction="row" spacing={1}>
-        <TextField select size="small" label="Duration" fullWidth value={settings.duration}
-          onChange={(e) => onSettingsChange({ ...settings, duration: Number(e.target.value) })}>
-          {[30, 45, 60, 75, 90, 120].map((d) => <MenuItem key={d} value={d}>{d} min</MenuItem>)}
-        </TextField>
-        <TextField select size="small" label="Type" fullWidth value={settings.type}
-          onChange={(e) => onSettingsChange({ ...settings, type: e.target.value as WorkoutType })}>
-          {WORKOUT_TYPES.map((t) => <MenuItem key={t} value={t}>{label(t)}</MenuItem>)}
-        </TextField>
-      </Stack>
-      <Tooltip title="Off: a pre-filled form opens so you can review details before saving.">
+      <TextField select size="small" label="Appointment" fullWidth value={settings.kind}
+        onChange={(e) => onSettingsChange({ ...settings, kind: e.target.value as AppointmentKind })}>
+        {APPOINTMENT_KINDS.map((k) => <MenuItem key={k} value={k}>{KIND_INFO[k].label}</MenuItem>)}
+      </TextField>
+      {settings.kind === "TRAINING" && (
+        <Stack direction="row" spacing={1}>
+          <TextField select size="small" label="Format" fullWidth value={settings.trainingFormat}
+            onChange={(e) => onSettingsChange({ ...settings, trainingFormat: e.target.value as TrainingFormat })}>
+            <MenuItem value="INDIVIDUAL">Individual</MenuItem>
+            <MenuItem value="GROUP">Group</MenuItem>
+          </TextField>
+          <TextField select size="small" label="Type" fullWidth value={settings.trainingType}
+            onChange={(e) => onSettingsChange({ ...settings, trainingType: e.target.value as TrainingType })}>
+            {TRAINING_TYPES.map((t) => <MenuItem key={t} value={t}>{label(t)}</MenuItem>)}
+          </TextField>
+        </Stack>
+      )}
+      <TextField select size="small" label="Duration" fullWidth value={settings.duration}
+        onChange={(e) => onSettingsChange({ ...settings, duration: Number(e.target.value) })}>
+        {[30, 45, 60, 75, 90, 120].map((d) => <MenuItem key={d} value={d}>{d} min</MenuItem>)}
+      </TextField>
+      <Tooltip title="Off: a pre-filled form opens so you can review details before saving. Group trainings and doctor's appointments always open the form, because they need more people or a doctor.">
         <FormControlLabel
           control={<Switch checked={settings.quickDrop}
             onChange={(e) => onSettingsChange({ ...settings, quickDrop: e.target.checked })} />}

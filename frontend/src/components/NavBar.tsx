@@ -8,11 +8,13 @@ import Button from "@mui/material/Button";
 import Box from "@mui/material/Box";
 import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
+import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
 import PeopleIcon from "@mui/icons-material/People";
 
 const links = [
   { href: "/", label: "Calendar", icon: <CalendarMonthIcon /> },
   { href: "/clients", label: "Clients", icon: <PeopleIcon /> },
+  { href: "/doctors", label: "Doctors", icon: <MedicalServicesIcon /> },
 ];
 
 export default function NavBar() {

@@ -1,5 +1,6 @@
 package com.scheduler.client;
 
+import com.scheduler.appointment.AppointmentRepository;
 import com.scheduler.client.ClientDtos.ClientRequest;
 import com.scheduler.common.NotFoundException;
 import org.springframework.stereotype.Service;
@@ -13,9 +14,11 @@ import java.util.List;
 public class ClientService {
 
     private final ClientRepository repository;
+    private final AppointmentRepository appointments;
 
-    public ClientService(ClientRepository repository) {
+    public ClientService(ClientRepository repository, AppointmentRepository appointments) {
         this.repository = repository;
+        this.appointments = appointments;
     }
 
     @Transactional(readOnly = true)
@@ -41,8 +44,11 @@ public class ClientService {
         return c;
     }
 
+    /** Removes the client from shared appointments and deletes appointments that were theirs alone. */
     public void delete(Long id) {
         repository.delete(get(id));
+        repository.flush(); // the database cascades the delete to appointment_client
+        appointments.deleteWithoutClients();
     }
 
     private static void apply(Client c, ClientRequest req) {
