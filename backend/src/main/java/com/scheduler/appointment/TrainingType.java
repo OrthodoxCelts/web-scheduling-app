@@ -1,5 +1,5 @@
-package com.scheduler.workout;
+package com.scheduler.appointment;
 
-public enum WorkoutType {
+public enum TrainingType {
     STRENGTH, CARDIO, HIIT, MOBILITY, YOGA, PILATES, CROSSFIT, ASSESSMENT, OTHER
 }

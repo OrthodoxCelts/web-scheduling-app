@@ -71,7 +71,7 @@ export default function ClientsPage() {
         <TextField size="small" placeholder="Search name, email, phone" value={query}
           onChange={(e) => setQuery(e.target.value)}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
-        <Button variant="contained" startIcon={<AddIcon />}
+        <Button variant="contained" startIcon={<AddIcon />} disabled={loading}
           onClick={() => { setEditing(null); setDialogOpen(true); }}>
           Add client
         </Button>
@@ -133,14 +133,14 @@ export default function ClientsPage() {
         </TableContainer>
       </Paper>
 
-      <ClientDialog open={dialogOpen} client={editing} onClose={() => setDialogOpen(false)}
+      <ClientDialog usedColors={clients.map((c) => c.color)} open={dialogOpen} client={editing} onClose={() => setDialogOpen(false)}
         onSaved={(c) => {
           setDialogOpen(false);
           notify(`${c.fullName} saved`);
           load(query);
         }} />
       <ConfirmDialog open={!!toDelete} danger title="Delete client?" confirmLabel="Delete"
-        message={`${toDelete?.fullName} and all of their scheduled workouts will be permanently deleted.`}
+        message={`${toDelete?.fullName} and their own appointments will be permanently deleted. They will be removed from appointments shared with other people.`}
         onConfirm={remove} onCancel={() => setToDelete(null)} />
     </Stack>
   );

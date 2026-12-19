@@ -9,17 +9,28 @@ import Stack from "@mui/material/Stack";
 import Paper from "@mui/material/Paper";
 import Fab from "@mui/material/Fab";
 import Tooltip from "@mui/material/Tooltip";
+import Chip from "@mui/material/Chip";
+import Typography from "@mui/material/Typography";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import AddIcon from "@mui/icons-material/Add";
-import { ApiError, Client, Workout, api } from "@/lib/api";
+import {
+  APPOINTMENT_KINDS, ApiError, Appointment, AppointmentKind, Client, ColorBy, Doctor, KIND_INFO, api, clientNames, partyLimits,
+} from "@/lib/api";
 import SchedulerCalendar from "@/components/SchedulerCalendar";
 import ClientSidebar, { DropSettings } from "@/components/ClientSidebar";
-import WorkoutDialog, { WorkoutDraft } from "@/components/WorkoutDialog";
+import AppointmentDialog, { AppointmentDraft } from "@/components/AppointmentDialog";
 import ClientDialog from "@/components/ClientDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useNotify } from "@/components/Notifier";
 
 /** Hour used when a client is dropped on a whole day (month view). */
 const DEFAULT_HOUR = 9;
+
+/** One calendar row. A selection this short counts as a click, not a chosen length. */
+const SLOT_MINUTES = 30;
+
+const COLOR_BY_KEY = "calendar-color-by";
 
 interface PendingConflict {
   message: string;
@@ -31,9 +42,14 @@ export default function CalendarPage() {
   const notify = useNotify();
   const calendarRef = useRef<FullCalendar>(null);
   const [clients, setClients] = useState<Client[]>([]);
-  const [settings, setSettings] = useState<DropSettings>({ duration: 60, type: "STRENGTH", quickDrop: false });
-  const [draft, setDraft] = useState<WorkoutDraft>({});
-  const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [settings, setSettings] = useState<DropSettings>({
+    duration: 60, kind: "THERAPY", trainingFormat: "INDIVIDUAL", trainingType: "STRENGTH", quickDrop: false,
+  });
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [kinds, setKinds] = useState<AppointmentKind[]>(APPOINTMENT_KINDS);
+  const [colorBy, setColorBy] = useState<ColorBy>("leader");
+  const [draft, setDraft] = useState<AppointmentDraft>({});
+  const [appointmentOpen, setAppointmentOpen] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
 
@@ -45,9 +61,30 @@ export default function CalendarPage() {
 
   useEffect(loadClients, [loadClients]);
 
-  const openDialog = (d: WorkoutDraft) => {
+  useEffect(() => {
+    api.doctors.list().then(setDoctors).catch(() => notify("Could not load doctors and trainers", "error"));
+  }, [notify]);
+
+  useEffect(() => {
+    calendarRef.current?.getApi().refetchEvents();
+  }, [kinds, colorBy]);
+
+  // Read after mounting: the server can't know this browser's choice.
+  useEffect(() => {
+    if (localStorage.getItem(COLOR_BY_KEY) === "client") setColorBy("client");
+  }, []);
+
+  const changeColorBy = (v: ColorBy) => {
+    setColorBy(v);
+    localStorage.setItem(COLOR_BY_KEY, v);
+  };
+
+  const toggleKind = (k: AppointmentKind) =>
+    setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
+
+  const openDialog = (d: AppointmentDraft) => {
     setDraft(d);
-    setWorkoutOpen(true);
+    setAppointmentOpen(true);
   };
 
   /** Runs an API call; on a double-booking (409) asks whether to proceed anyway. */
@@ -82,35 +119,40 @@ export default function CalendarPage() {
   const handleDropClient = (clientId: number, date: Date, allDay: boolean) => {
     const start = allDay ? dayjs(date).hour(DEFAULT_HOUR).minute(0) : dayjs(date);
     const end = start.add(settings.duration, "minute");
-    if (!settings.quickDrop) {
+    const { kind, trainingFormat, trainingType } = settings;
+    // One dropped client isn't enough for a group training, and a doctor's appointment needs a doctor.
+    const needsForm = kind === "DOCTOR_VISIT" || partyLimits(kind, trainingFormat).min > 1;
+    if (!settings.quickDrop || needsForm) {
       openDialog({ clientId, start, end });
       return;
     }
     const client = clients.find((c) => c.id === clientId);
     withConflictCheck(
       (allowOverlap) =>
-        api.workouts.create({
-          clientId, type: settings.type, start: start.format(), end: end.format(), allowOverlap,
+        api.appointments.create({
+          kind, clientIds: [clientId], start: start.format(), end: end.format(), allowOverlap,
+          ...(kind === "TRAINING" && { trainingFormat, trainingType }),
         }),
-      `Scheduled ${client?.fullName ?? "workout"} on ${start.format("ddd D MMM, HH:mm")}`,
+      `Scheduled ${client?.fullName ?? "appointment"} on ${start.format("ddd D MMM, HH:mm")}`,
     );
   };
 
-  // Click or drag over empty slots: open the form with that time range.
+  // Click on an empty slot: open the form with the default duration. Drag over a longer range: use that range.
   const handleSelectRange = (s: Date, e: Date, allDay: boolean) => {
     const start = allDay ? dayjs(s).hour(DEFAULT_HOUR).minute(0) : dayjs(s);
-    const end = allDay ? start.add(settings.duration, "minute") : dayjs(e);
+    const isClick = dayjs(e).diff(s, "minute") <= SLOT_MINUTES;
+    const end = allDay || isClick ? start.add(settings.duration, "minute") : dayjs(e);
     openDialog({ start, end });
   };
 
-  // Existing workout dragged to another slot or resized.
-  const handleWorkoutMoved = (info: EventDropArg | EventResizeDoneArg) => {
-    const w = info.event.extendedProps.workout as Workout;
+  // Existing appointment dragged to another slot or resized.
+  const handleAppointmentMoved = (info: EventDropArg | EventResizeDoneArg) => {
+    const w = info.event.extendedProps.appointment as Appointment;
     const start = dayjs(info.event.start!);
     const end = info.event.end ? dayjs(info.event.end) : start.add(dayjs(w.end).diff(w.start, "minute"), "minute");
     withConflictCheck(
-      (allowOverlap) => api.workouts.reschedule(w.id, start.format(), end.format(), allowOverlap),
-      `${w.clientName} moved to ${start.format("ddd D MMM, HH:mm")}`,
+      (allowOverlap) => api.appointments.reschedule(w.id, start.format(), end.format(), allowOverlap),
+      `${clientNames(w)} moved to ${start.format("ddd D MMM, HH:mm")}`,
       info.revert,
     );
   };
@@ -122,44 +164,76 @@ export default function CalendarPage() {
           onAddClient={() => setClientOpen(true)} />
       </Box>
 
-      <Paper variant="outlined" sx={{ flex: 1, p: 2, minHeight: 600, position: "relative" }}>
-        <SchedulerCalendar
-          ref={calendarRef}
-          onDropClient={handleDropClient}
-          onSelectRange={handleSelectRange}
-          onWorkoutClick={(workout) => openDialog({ workout })}
-          onWorkoutMoved={handleWorkoutMoved}
-          onLoadError={() => notify("Could not load workouts", "error")}
-        />
+      <Paper variant="outlined" sx={{
+        flex: 1, minWidth: 0, p: 2, minHeight: 600, display: "flex", flexDirection: "column", gap: 1.5,
+      }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+          {APPOINTMENT_KINDS.map((k) => {
+            const on = kinds.includes(k);
+            return (
+              <Chip key={k} size="small" label={KIND_INFO[k].label} onClick={() => toggleKind(k)}
+                aria-pressed={on} color={on ? "primary" : "default"} variant={on ? "filled" : "outlined"} />
+            );
+          })}
+          <Box sx={{ flexGrow: 1 }} />
+          <Typography variant="body2" color="text.secondary">Color by</Typography>
+          <ToggleButtonGroup exclusive size="small" color="primary" value={colorBy} aria-label="Color appointments by"
+            onChange={(_, v: ColorBy | null) => v && changeColorBy(v)}>
+            <ToggleButton value="leader" sx={{ textTransform: "none", py: 0.25 }}>Doctor / trainer</ToggleButton>
+            <ToggleButton value="client" sx={{ textTransform: "none", py: 0.25 }}>Client</ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+        {colorBy === "leader" && (
+          <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", columnGap: 2, rowGap: 0.5 }}>
+            {doctors.filter((d) => d.active).map((d) => (
+              <Stack key={d.id} direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: d.color }} />
+                <Typography variant="caption">{d.fullName}</Typography>
+              </Stack>
+            ))}
+          </Stack>
+        )}
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <SchedulerCalendar
+            kinds={kinds}
+            colorBy={colorBy}
+            ref={calendarRef}
+            onDropClient={handleDropClient}
+            onSelectRange={handleSelectRange}
+            onAppointmentClick={(appointment) => openDialog({ appointment })}
+            onAppointmentMoved={handleAppointmentMoved}
+            onLoadError={() => notify("Could not load appointments", "error")}
+          />
+        </Box>
       </Paper>
 
-      <Tooltip title="Schedule a workout">
-        <Fab color="secondary" aria-label="schedule workout" onClick={() => openDialog({})}
+      <Tooltip title="Schedule an appointment">
+        <Fab color="secondary" aria-label="schedule appointment" onClick={() => openDialog({})}
           sx={{ position: "fixed", right: 24, bottom: 24, zIndex: 10 }}>
           <AddIcon />
         </Fab>
       </Tooltip>
 
-      <WorkoutDialog
-        open={workoutOpen}
+      <AppointmentDialog
+        open={appointmentOpen}
         draft={draft}
         clients={clients}
-        defaultDuration={settings.duration}
-        defaultType={settings.type}
-        onClose={() => setWorkoutOpen(false)}
-        onSaved={(w) => {
-          setWorkoutOpen(false);
-          notify(`${draft.workout ? "Updated" : "Scheduled"} ${w.clientName} on ${dayjs(w.start).format("ddd D MMM, HH:mm")}`);
+        doctors={doctors}
+        defaults={settings}
+        onClose={() => setAppointmentOpen(false)}
+        onSaved={(w, another) => {
+          if (!another) setAppointmentOpen(false);
+          notify(`${draft.appointment ? "Updated" : "Scheduled"} ${clientNames(w)} on ${dayjs(w.start).format("ddd D MMM, HH:mm")}`);
           refetch();
         }}
         onDeleted={() => {
-          setWorkoutOpen(false);
-          notify("Workout deleted");
+          setAppointmentOpen(false);
+          notify("Appointment deleted");
           refetch();
         }}
       />
 
-      <ClientDialog open={clientOpen} onClose={() => setClientOpen(false)}
+      <ClientDialog open={clientOpen} usedColors={clients.map((c) => c.color)} onClose={() => setClientOpen(false)}
         onSaved={(c) => {
           setClientOpen(false);
           notify(`${c.fullName} added`);
