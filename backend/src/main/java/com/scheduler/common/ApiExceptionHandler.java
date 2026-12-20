@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static com.scheduler.common.Texts.text;
+
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
@@ -31,7 +33,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail integrity(DataIntegrityViolationException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                "The data conflicts with an existing record (for example, a duplicate email).");
+                text("The data conflicts with an existing record (for example, a duplicate email).",
+                        "Podaci se poklapaju sa postojećim zapisom (na primer, isti email)."));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -39,7 +42,8 @@ public class ApiExceptionHandler {
         Map<String, String> errors = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
                 .forEach(e -> errors.putIfAbsent(e.getField(), e.getDefaultMessage()));
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Validation failed");
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, 
+                text("Validation failed", "Proverite označena polja"));
         pd.setProperty("errors", errors);
         return pd;
     }

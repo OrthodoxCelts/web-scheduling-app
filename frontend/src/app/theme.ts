@@ -1,7 +1,9 @@
 "use client";
-import { createTheme } from "@mui/material/styles";
+import { createTheme, type ThemeOptions } from "@mui/material/styles";
+import { enUS, srRS } from "@mui/material/locale";
+import type { Language } from "@/lib/i18n";
 
-export const theme = createTheme({
+const options: ThemeOptions = {
   cssVariables: true,
   palette: {
     mode: "light",
@@ -16,4 +18,10 @@ export const theme = createTheme({
   components: {
     MuiButton: { defaultProps: { disableElevation: true } },
   },
-});
+};
+
+/** One per language: MUI takes its own texts, such as "No options", from the theme. */
+export const themes: Record<Language, ReturnType<typeof createTheme>> = {
+  sr: createTheme(options, srRS),
+  en: createTheme(options, enUS),
+};

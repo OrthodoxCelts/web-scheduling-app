@@ -9,6 +9,8 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 
+import static com.scheduler.common.Texts.text;
+
 @Service
 @Transactional
 public class ClientService {
@@ -29,7 +31,7 @@ public class ClientService {
     @Transactional(readOnly = true)
     public Client get(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Client " + id + " not found"));
+                .orElseThrow(() -> new NotFoundException(text("Client " + id + " not found", "Klijent " + id + " nije pronađen")));
     }
 
     public Client create(ClientRequest req) {

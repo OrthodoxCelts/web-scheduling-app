@@ -20,8 +20,10 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { TimePicker } from "@mui/x-date-pickers/TimePicker";
 import {
   APPOINTMENT_KINDS, APPOINTMENT_STATUSES, ApiError, Appointment, AppointmentKind, AppointmentStatus, Client, Doctor,
-  KIND_INFO, ROLE_LABEL, STATUS_LABEL, TrainingFormat, TrainingType, USUAL_THERAPY_PEOPLE, api, defaultTitle, maxPeople,
+  TrainingFormat, TrainingType, USUAL_THERAPY_PEOPLE, api, maxPeople,
 } from "@/lib/api";
+import { defaultTitle, hasGeneratedTitle } from "@/lib/i18n";
+import { useI18n } from "@/components/I18n";
 import { usePhone } from "@/components/usePhone";
 import type { DropSettings } from "@/components/ClientSidebar";
 
@@ -53,6 +55,7 @@ const roundToNextHalfHour = (d: Dayjs) => {
 };
 
 export default function AppointmentDialog(p: Props) {
+  const { t } = useI18n();
   const phone = usePhone();
   const { open, draft, clients, doctors, trainingTypes, defaults } = p;
   const editing = draft.appointment;
@@ -88,7 +91,7 @@ export default function AppointmentDialog(p: Props) {
     setUnnamed(w?.unnamedPeople ?? 0);
     setDoctor(doctors.find((d) => d.id === w?.doctor?.id) ?? null);
     // A generated title is left blank so it follows the kind and type.
-    setTitle(w && w.title !== defaultTitle(w.kind, w.trainingFormat, w.trainingType?.name) ? w.title : "");
+    setTitle(w && !hasGeneratedTitle(w) ? w.title : "");
     setDate(start);
     setTime(start);
     setDuration(end ? end.diff(start, "minute") : defaults.duration);
@@ -100,7 +103,7 @@ export default function AppointmentDialog(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, draft]);
 
-  const type = trainingTypes.find((t) => t.id === typeId);
+  const type = trainingTypes.find((x) => x.id === typeId);
 
   // Inactive clients, doctors and training types are hidden unless they're already on this appointment.
   const options = useMemo(
@@ -128,12 +131,12 @@ export default function AppointmentDialog(p: Props) {
   const count = people.length + unnamed;
   const partyOk = count > 0 && count <= max;
   const partyHelp =
-    count > max ? `At most ${max} ${max === 1 ? "person" : "people"}. Remove ${count - max}.`
-    : count === 0 ? "Pick clients, or enter how many people are coming if you don't have their names"
-    : max === Infinity ? `${count} ${count === 1 ? "person" : "people"}`
+    count > max ? t.appointment.tooMany(max, count - max)
+    : count === 0 ? t.appointment.nobody
+    : max === Infinity ? t.people(count)
     : kind === "THERAPY" && count > USUAL_THERAPY_PEOPLE
-      ? `${count} of ${max} places. More than the usual ${USUAL_THERAPY_PEOPLE} at the same time.`
-    : max > 1 ? `${count} of ${max} places` : " ";
+      ? t.appointment.moreThanUsual(count, max, USUAL_THERAPY_PEOPLE)
+    : max > 1 ? t.appointment.places(count, max) : " ";
   const valid = partyOk && (kind !== "TRAINING" || !!type) && (!leaderRequired || !!doctor) && !!start && start.isValid() && duration > 0;
 
   const save = async (allowOverlap: boolean, another: boolean) => {
@@ -168,7 +171,7 @@ export default function AppointmentDialog(p: Props) {
       }
     } catch (e) {
       if (e instanceof ApiError && e.isConflict) setConflict({ message: e.message, another });
-      else setError(e instanceof ApiError ? e.message : "Could not reach the server");
+      else setError(e instanceof ApiError ? e.message : t.errors.server);
     } finally {
       setSaving(false);
     }
@@ -180,24 +183,24 @@ export default function AppointmentDialog(p: Props) {
       await api.appointments.remove(editing.id);
       p.onDeleted(editing.id);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Delete failed");
+      setError(e instanceof ApiError ? e.message : t.errors.delete);
     }
   };
 
   return (
     <Dialog open={open} onClose={p.onClose} fullWidth maxWidth="sm" fullScreen={phone}>
-      <DialogTitle>{editing ? "Edit appointment" : "Schedule appointment"}</DialogTitle>
+      <DialogTitle>{editing ? t.appointment.editTitle : t.appointment.newTitle}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
           {conflict && (
             <Alert severity="warning"
-              action={<Button color="inherit" size="small" onClick={() => save(true, conflict.another)}>Save anyway</Button>}>
+              action={<Button color="inherit" size="small" onClick={() => save(true, conflict.another)}>{t.appointment.saveAnyway}</Button>}>
               {conflict.message}
             </Alert>
           )}
 
-          <ToggleButtonGroup exclusive fullWidth size="small" color="primary" value={kind} aria-label="Kind of appointment"
+          <ToggleButtonGroup exclusive fullWidth size="small" color="primary" value={kind} aria-label={t.appointment.kind}
             onChange={(_, v: AppointmentKind | null) => {
               if (!v) return;
               setKind(v);
@@ -205,23 +208,23 @@ export default function AppointmentDialog(p: Props) {
             }}>
             {APPOINTMENT_KINDS.map((k) => (
               <ToggleButton key={k} value={k} sx={{ textTransform: "none" }}>
-                {KIND_INFO[k].label}
+                {t.kind[k]}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
 
           {kind === "TRAINING" && (
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField select label="Format" fullWidth value={format}
+              <TextField select label={t.common.format} fullWidth value={format}
                 onChange={(e) => setFormat(e.target.value as TrainingFormat)}>
-                <MenuItem value="INDIVIDUAL">Individual (1–2 people)</MenuItem>
-                <MenuItem value="GROUP">Group (any number)</MenuItem>
+                <MenuItem value="INDIVIDUAL">{t.appointment.individual}</MenuItem>
+                <MenuItem value="GROUP">{t.appointment.group}</MenuItem>
               </TextField>
-              <TextField select label="Training type" required fullWidth value={type?.id ?? ""}
-                helperText={trainingTypes.length === 0 ? "Add one on the Training types page." : undefined}
+              <TextField select label={t.appointment.trainingType} required fullWidth value={type?.id ?? ""}
+                helperText={trainingTypes.length === 0 ? t.appointment.noTrainingTypes : undefined}
                 onChange={(e) => setTypeId(Number(e.target.value))}>
-                {trainingTypes.filter((t) => t.active || t.id === typeId)
-                  .map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
+                {trainingTypes.filter((x) => x.active || x.id === typeId)
+                  .map((x) => <MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}
               </TextField>
             </Stack>
           )}
@@ -249,15 +252,15 @@ export default function AppointmentDialog(p: Props) {
               </Box>
             )}
             renderInput={(params) => (
-              <TextField {...params} label={max === 1 ? "Client" : "Clients"} autoFocus={!draft.clientId && !editing && !phone} // would open the keyboard
+              <TextField {...params} label={max === 1 ? t.appointment.client : t.appointment.clients} autoFocus={!draft.clientId && !editing && !phone} // would open the keyboard
                 error={count > max} helperText={partyHelp} />
             )}
           />
 
-          <TextField label="People without a name" type="number" value={unnamed}
+          <TextField label={t.appointment.unnamed} type="number" value={unnamed}
             onChange={(e) => setUnnamed(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
             onFocus={(e) => e.target.select()}
-            helperText="People who are coming but aren't in your client list"
+            helperText={t.appointment.unnamedHelp}
             slotProps={{ htmlInput: { min: 0, max: max === Infinity ? 500 : Math.max(0, max - people.length) } }} />
 
           <Autocomplete
@@ -265,45 +268,45 @@ export default function AppointmentDialog(p: Props) {
             value={doctor}
             onChange={(_, v) => setDoctor(v)}
             getOptionLabel={(d) =>
-              [d.fullName, `${d.external ? "external " : ""}${ROLE_LABEL[d.role].toLowerCase()}`, d.specialty]
+              [d.fullName, t.roleInline(d.role, d.external), d.specialty]
                 .filter(Boolean).join(", ")}
             getOptionKey={(d) => d.id}
             isOptionEqualToValue={(a, b) => a.id === b.id}
-            noOptionsText="Nobody to choose. Add them on the Doctors & trainers page."
+            noOptionsText={t.appointment.noLeaders}
             renderInput={(params) => (
               <TextField {...params} required={leaderRequired}
-                label={doctorsOnly ? "Doctor" : leaderRequired ? "Led by" : "Led by (optional)"}
-                helperText={doctor?.external ? `External ${ROLE_LABEL[doctor.role].toLowerCase()}`
-                  : doctorsOnly ? "In-house or external"
-                  : "Doctor or trainer. Different leaders can have appointments at the same time."} />
+                label={doctorsOnly ? t.appointment.doctor : leaderRequired ? t.appointment.ledBy : t.appointment.ledByOptional}
+                helperText={doctor?.external ? t.appointment.externalLeader(doctor.role)
+                  : doctorsOnly ? t.appointment.doctorHelp
+                  : t.appointment.leaderHelp} />
             )}
           />
 
-          <TextField label="Title (optional)" value={title}
-            placeholder={defaultTitle(kind, format, type?.name)} onChange={(e) => setTitle(e.target.value)} />
+          <TextField label={t.appointment.title} value={title}
+            placeholder={defaultTitle(t, kind, format, type?.name)} onChange={(e) => setTitle(e.target.value)} />
 
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <DatePicker label="Day" value={date} onChange={setDate}
+            <DatePicker label={t.appointment.day} value={date} onChange={setDate}
               slotProps={{ textField: { fullWidth: true, required: true } }} />
-            <TimePicker label="Start time" value={time} onChange={setTime} ampm={false}
+            <TimePicker label={t.appointment.startTime} value={time} onChange={setTime} ampm={false}
               minutesStep={5} slotProps={{ textField: { fullWidth: true, required: true } }} />
-            <TextField select label="Duration" fullWidth value={duration}
+            <TextField select label={t.common.duration} fullWidth value={duration}
               onChange={(e) => setDuration(Number(e.target.value))}
-              helperText={end ? `Ends at ${end.format("HH:mm")}` : " "}>
-              {durations.map((d) => <MenuItem key={d} value={d}>{d} min</MenuItem>)}
+              helperText={end ? t.appointment.endsAt(end.format("HH:mm")) : " "}>
+              {durations.map((d) => <MenuItem key={d} value={d}>{t.minutes(d)}</MenuItem>)}
             </TextField>
           </Stack>
 
-          <TextField label="Location" value={location} onChange={(e) => setLocation(e.target.value)}
-            placeholder="Therapy room, gym, online…" />
-          <TextField label="Notes / plan" multiline minRows={3} value={notes}
+          <TextField label={t.appointment.location} value={location} onChange={(e) => setLocation(e.target.value)}
+            placeholder={t.appointment.locationExample} />
+          <TextField label={t.appointment.notes} multiline minRows={3} value={notes}
             onChange={(e) => setNotes(e.target.value)} />
 
           {editing && (
-            <TextField select label="Status" value={status}
-              helperText="Changes to Done by itself when the appointment ends"
+            <TextField select label={t.common.status} value={status}
+              helperText={t.appointment.statusHelp}
               onChange={(e) => setStatus(e.target.value as AppointmentStatus)}>
-              {APPOINTMENT_STATUSES.map((s) => <MenuItem key={s} value={s}>{STATUS_LABEL[s]}</MenuItem>)}
+              {APPOINTMENT_STATUSES.map((s) => <MenuItem key={s} value={s}>{t.status[s]}</MenuItem>)}
             </TextField>
           )}
         </Stack>
@@ -311,17 +314,17 @@ export default function AppointmentDialog(p: Props) {
       <DialogActions sx={{ flexWrap: "wrap", rowGap: 1 }}>
         {editing && (
           <Button color="error" startIcon={<DeleteIcon />} onClick={remove} sx={{ mr: "auto" }}>
-            Delete
+            {t.common.delete}
           </Button>
         )}
-        <Button onClick={p.onClose}>Cancel</Button>
+        <Button onClick={p.onClose}>{t.common.cancel}</Button>
         {!editing && (
           <Button disabled={!valid || saving} onClick={() => save(false, true)}>
-            {phone ? "Save + another" : "Save and add another at this time"}
+            {phone ? t.appointment.saveAndAnotherShort : t.appointment.saveAndAnother}
           </Button>
         )}
         <Button variant="contained" disabled={!valid} loading={saving} onClick={() => save(false, false)}>
-          {editing ? "Save" : "Schedule"}
+          {editing ? t.common.save : t.appointment.schedule}
         </Button>
       </DialogActions>
     </Dialog>

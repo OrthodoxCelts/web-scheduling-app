@@ -15,14 +15,16 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import AddIcon from "@mui/icons-material/Add";
 import {
-  APPOINTMENT_KINDS, ApiError, Appointment, AppointmentKind, Client, ColorBy, Doctor, KIND_INFO, TrainingType, api, clientNames,
+  APPOINTMENT_KINDS, ApiError, Appointment, AppointmentKind, Client, ColorBy, Doctor, KIND_COLOR, TrainingType, api,
 } from "@/lib/api";
+import { clientNames } from "@/lib/i18n";
 import SchedulerCalendar from "@/components/SchedulerCalendar";
 import ClientSidebar, { DropSettings } from "@/components/ClientSidebar";
 import AppointmentDialog, { AppointmentDraft } from "@/components/AppointmentDialog";
 import KindIcon from "@/components/KindIcon";
 import ClientDialog from "@/components/ClientDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { useI18n } from "@/components/I18n";
 import { useNotify } from "@/components/Notifier";
 
 /** Hour used when a client is dropped on a whole day (month view). */
@@ -43,6 +45,7 @@ interface PendingConflict {
 }
 
 export default function CalendarPage() {
+  const { t } = useI18n();
   const notify = useNotify();
   const calendarRef = useRef<FullCalendar>(null);
   const [clients, setClients] = useState<Client[]>([]);
@@ -61,23 +64,23 @@ export default function CalendarPage() {
   const refetch = () => calendarRef.current?.getApi().refetchEvents();
 
   const loadClients = useCallback(() => {
-    api.clients.list().then(setClients).catch(() => notify("Could not load clients", "error"));
-  }, [notify]);
+    api.clients.list().then(setClients).catch(() => notify(t.errors.loadClients, "error"));
+  }, [notify, t]);
 
   useEffect(loadClients, [loadClients]);
 
   useEffect(() => {
-    api.doctors.list().then(setDoctors).catch(() => notify("Could not load doctors and trainers", "error"));
-  }, [notify]);
+    api.doctors.list().then(setDoctors).catch(() => notify(t.errors.loadDoctors, "error"));
+  }, [notify, t]);
 
   useEffect(() => {
     api.trainingTypes.list().then((types) => {
       setTrainingTypes(types);
       // Start with the active type that was created first.
-      const ids = types.filter((t) => t.active).map((t) => t.id);
+      const ids = types.filter((type) => type.active).map((type) => type.id);
       if (ids.length > 0) setSettings((s) => ({ ...s, trainingTypeId: s.trainingTypeId ?? Math.min(...ids) }));
-    }).catch(() => notify("Could not load training types", "error"));
-  }, [notify]);
+    }).catch(() => notify(t.errors.loadTrainingTypes, "error"));
+  }, [notify, t]);
 
   useEffect(() => {
     calendarRef.current?.getApi().refetchEvents();
@@ -129,7 +132,7 @@ export default function CalendarPage() {
         });
       } else {
         onCancel?.();
-        notify(e instanceof ApiError ? e.message : "Could not reach the server", "error");
+        notify(e instanceof ApiError ? e.message : t.errors.server, "error");
       }
     }
   };
@@ -151,7 +154,7 @@ export default function CalendarPage() {
           kind, clientIds: [clientId], start: start.format(), end: end.format(), allowOverlap,
           ...(kind === "TRAINING" && { trainingFormat, trainingTypeId: trainingTypeId ?? undefined }),
         }),
-      `Scheduled ${client?.fullName ?? "appointment"} on ${start.format("ddd D MMM, HH:mm")}`,
+      t.calendar.scheduled(client?.fullName, t.dateTime(start)),
     );
   };
 
@@ -170,7 +173,7 @@ export default function CalendarPage() {
     const end = info.event.end ? dayjs(info.event.end) : start.add(dayjs(w.end).diff(w.start, "minute"), "minute");
     withConflictCheck(
       (allowOverlap) => api.appointments.reschedule(w.id, start.format(), end.format(), allowOverlap),
-      `${clientNames(w)} moved to ${start.format("ddd D MMM, HH:mm")}`,
+      t.calendar.moved(clientNames(t, w), t.dateTime(start)),
       info.revert,
     );
   };
@@ -193,26 +196,26 @@ export default function CalendarPage() {
             alignItems: "center", maxWidth: "100%", flexWrap: { sm: "wrap" }, overflowX: "auto",
             "& > *": { flexShrink: 0 },
           }}>
-            <Typography variant="body2" color="text.secondary">Show appointments</Typography>
+            <Typography variant="body2" color="text.secondary">{t.calendar.showAppointments}</Typography>
             {APPOINTMENT_KINDS.map((k) => {
               const on = kinds.includes(k);
               return (
-                <Chip key={k} size="small" label={KIND_INFO[k].label} onClick={() => toggleKind(k)}
+                <Chip key={k} size="small" label={t.kind[k]} onClick={() => toggleKind(k)}
                   icon={<KindIcon kind={k} />} aria-pressed={on} variant={on ? "filled" : "outlined"}
                   sx={{
-                    color: on ? "#fff" : KIND_INFO[k].color, borderColor: KIND_INFO[k].color,
+                    color: on ? "#fff" : KIND_COLOR[k], borderColor: KIND_COLOR[k],
                     "& .MuiChip-icon": { color: "inherit" },
-                    "&, &:hover, &.Mui-focusVisible": { bgcolor: on ? KIND_INFO[k].color : "transparent" },
+                    "&, &:hover, &.Mui-focusVisible": { bgcolor: on ? KIND_COLOR[k] : "transparent" },
                   }} />
               );
             })}
           </Stack>
           <Box sx={{ flexGrow: 1, display: { xs: "none", sm: "block" } }} />
-          <Typography variant="body2" color="text.secondary">Color by</Typography>
-          <ToggleButtonGroup exclusive size="small" color="primary" value={colorBy} aria-label="Color appointments by"
+          <Typography variant="body2" color="text.secondary">{t.calendar.colorBy}</Typography>
+          <ToggleButtonGroup exclusive size="small" color="primary" value={colorBy} aria-label={t.calendar.colorByLabel}
             onChange={(_, v: ColorBy | null) => v && changeColorBy(v)}>
-            <ToggleButton value="leader" sx={{ textTransform: "none", py: 0.25 }}>Doctor / trainer</ToggleButton>
-            <ToggleButton value="client" sx={{ textTransform: "none", py: 0.25 }}>Client</ToggleButton>
+            <ToggleButton value="leader" sx={{ textTransform: "none", py: 0.25 }}>{t.calendar.leader}</ToggleButton>
+            <ToggleButton value="client" sx={{ textTransform: "none", py: 0.25 }}>{t.calendar.client}</ToggleButton>
           </ToggleButtonGroup>
         </Stack>
         {colorBy === "leader" && (
@@ -236,13 +239,13 @@ export default function CalendarPage() {
             onSelectRange={handleSelectRange}
             onAppointmentClick={(appointment) => openDialog({ appointment })}
             onAppointmentMoved={handleAppointmentMoved}
-            onLoadError={() => notify("Could not load appointments", "error")}
+            onLoadError={() => notify(t.errors.loadAppointments, "error")}
           />
         </Box>
       </Paper>
 
-      <Tooltip title="Schedule an appointment">
-        <Fab color="secondary" aria-label="schedule appointment" onClick={() => openDialog({})}
+      <Tooltip title={t.calendar.scheduleAppointment}>
+        <Fab color="secondary" aria-label={t.calendar.scheduleAppointment} onClick={() => openDialog({})}
           sx={{ position: "fixed", right: { xs: 16, sm: 24 }, bottom: { xs: 16, sm: 24 }, zIndex: 10 }}>
           <AddIcon />
         </Fab>
@@ -258,12 +261,13 @@ export default function CalendarPage() {
         onClose={() => setAppointmentOpen(false)}
         onSaved={(w, another) => {
           if (!another) setAppointmentOpen(false);
-          notify(`${draft.appointment ? "Updated" : "Scheduled"} ${clientNames(w)} on ${dayjs(w.start).format("ddd D MMM, HH:mm")}`);
+          const message = draft.appointment ? t.calendar.updated : t.calendar.scheduled;
+          notify(message(clientNames(t, w), t.dateTime(dayjs(w.start))));
           refetch();
         }}
         onDeleted={() => {
           setAppointmentOpen(false);
-          notify("Appointment deleted");
+          notify(t.calendar.appointmentDeleted);
           refetch();
         }}
       />
@@ -271,15 +275,15 @@ export default function CalendarPage() {
       <ClientDialog open={clientOpen} usedColors={clients.map((c) => c.color)} onClose={() => setClientOpen(false)}
         onSaved={(c) => {
           setClientOpen(false);
-          notify(`${c.fullName} added`);
+          notify(t.calendar.clientAdded(c.fullName));
           loadClients();
         }} />
 
       <ConfirmDialog
         open={!!conflict}
-        title="Double booking"
-        message={`${conflict?.message ?? ""}. Schedule anyway?`}
-        confirmLabel="Schedule anyway"
+        title={t.calendar.doubleBooking}
+        message={t.calendar.scheduleAnywayQuestion(conflict?.message ?? "")}
+        confirmLabel={t.calendar.scheduleAnyway}
         onConfirm={async () => {
           const c = conflict;
           setConflict(null);
@@ -287,7 +291,7 @@ export default function CalendarPage() {
             await c?.proceed();
           } catch (e) {
             c?.cancel?.();
-            notify(e instanceof ApiError ? e.message : "Save failed", "error");
+            notify(e instanceof ApiError ? e.message : t.errors.save, "error");
           }
         }}
         onCancel={() => {

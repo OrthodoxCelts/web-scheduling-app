@@ -13,10 +13,12 @@ import com.scheduler.trainingtype.TrainingType;
 import com.scheduler.trainingtype.TrainingTypeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.LongStream;
 
@@ -171,6 +173,22 @@ class AppointmentServiceTest {
         booked(existing(THERAPY, 8L, 0, 60, 1));
         assertThatThrownBy(() -> service.create(request(DOCTOR_VISIT, null, 7L, 1, 1, false)))
                 .isInstanceOf(ConflictException.class).hasMessageContaining("Client No1");
+    }
+
+    @Test
+    void explainsDoubleBookingInSerbian() {
+        Appointment therapy = existing(THERAPY, 8L, 0, 60, 1);
+        therapy.setTitle("Physical therapy"); // generated titles are stored in English
+        booked(therapy);
+        LocaleContextHolder.setLocale(Locale.forLanguageTag("sr-Latn"));
+        try {
+            assertThatThrownBy(() -> service.create(request(DOCTOR_VISIT, null, 7L, 1, 1, false)))
+                    .hasMessageContaining("Client No1 – već zakazano: Fizikalna terapija");
+            booked();
+            assertThat(service.create(therapy(1, 1)).getTitle()).isEqualTo("Physical therapy");
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
     }
 
     @Test

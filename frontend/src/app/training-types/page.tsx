@@ -21,9 +21,11 @@ import { ApiError, TrainingType, api } from "@/lib/api";
 import TrainingTypeDialog from "@/components/TrainingTypeDialog";
 import PhoneDetails, { hideOnPhone } from "@/components/PhoneDetails";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { useI18n } from "@/components/I18n";
 import { useNotify } from "@/components/Notifier";
 
 export default function TrainingTypesPage() {
+  const { t } = useI18n();
   const notify = useNotify();
   const [types, setTypes] = useState<TrainingType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,11 +38,11 @@ export default function TrainingTypesPage() {
     try {
       setTypes(await api.trainingTypes.list());
     } catch {
-      notify("Could not load training types", "error");
+      notify(t.errors.loadTrainingTypes, "error");
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [notify, t]);
 
   useEffect(() => {
     load();
@@ -50,10 +52,10 @@ export default function TrainingTypesPage() {
     if (!toDelete) return;
     try {
       await api.trainingTypes.remove(toDelete.id);
-      notify(`${toDelete.name} deleted`);
+      notify(t.common.deleted(toDelete.name));
       load();
     } catch (e) {
-      notify(e instanceof ApiError ? e.message : "Delete failed", "error");
+      notify(e instanceof ApiError ? e.message : t.errors.delete, "error");
     } finally {
       setToDelete(null);
     }
@@ -62,10 +64,10 @@ export default function TrainingTypesPage() {
   return (
     <Stack spacing={2} sx={{ maxWidth: 1100, mx: "auto" }}>
       <Stack direction="row" sx={{ alignItems: "center", gap: 2, flexWrap: "wrap" }}>
-        <Typography variant="h5" sx={{ fontWeight: 600, flexGrow: 1 }}>Training types</Typography>
+        <Typography variant="h5" sx={{ fontWeight: 600, flexGrow: 1 }}>{t.trainingTypes.title}</Typography>
         <Button variant="contained" startIcon={<AddIcon />}
           onClick={() => { setEditing(null); setDialogOpen(true); }}>
-          Add training type
+          {t.trainingTypes.add}
         </Button>
       </Stack>
 
@@ -75,30 +77,30 @@ export default function TrainingTypesPage() {
           <Table>
             <TableHead>
               <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell sx={hideOnPhone}>Description</TableCell>
-                <TableCell sx={hideOnPhone}>Status</TableCell>
+                <TableCell>{t.trainingTypes.name}</TableCell>
+                <TableCell sx={hideOnPhone}>{t.common.description}</TableCell>
+                <TableCell sx={hideOnPhone}>{t.common.status}</TableCell>
                 <TableCell align="right" />
               </TableRow>
             </TableHead>
             <TableBody>
-              {types.map((t) => (
-                <TableRow key={t.id} hover>
+              {types.map((type) => (
+                <TableRow key={type.id} hover>
                   <TableCell>
-                    {t.name}
-                    <PhoneDetails lines={[!t.active && "Inactive", t.description]} />
+                    {type.name}
+                    <PhoneDetails lines={[!type.active && t.common.inactive, type.description]} />
                   </TableCell>
-                  <TableCell sx={{ ...hideOnPhone, whiteSpace: "pre-line" }}>{t.description ?? "—"}</TableCell>
+                  <TableCell sx={{ ...hideOnPhone, whiteSpace: "pre-line" }}>{type.description ?? "—"}</TableCell>
                   <TableCell sx={hideOnPhone}>
-                    <Chip size="small" label={t.active ? "Active" : "Inactive"}
-                      color={t.active ? "success" : "default"} variant="outlined" />
+                    <Chip size="small" label={type.active ? t.common.active : t.common.inactive}
+                      color={type.active ? "success" : "default"} variant="outlined" />
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                    <Tooltip title="Edit">
-                      <IconButton onClick={() => { setEditing(t); setDialogOpen(true); }}><EditIcon /></IconButton>
+                    <Tooltip title={t.common.edit}>
+                      <IconButton onClick={() => { setEditing(type); setDialogOpen(true); }}><EditIcon /></IconButton>
                     </Tooltip>
-                    <Tooltip title="Delete">
-                      <IconButton onClick={() => setToDelete(t)}><DeleteIcon /></IconButton>
+                    <Tooltip title={t.common.delete}>
+                      <IconButton onClick={() => setToDelete(type)}><DeleteIcon /></IconButton>
                     </Tooltip>
                   </TableCell>
                 </TableRow>
@@ -106,7 +108,7 @@ export default function TrainingTypesPage() {
               {!loading && types.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} align="center" sx={{ py: 6, color: "text.secondary" }}>
-                    No training types yet. Add one to schedule trainings.
+                    {t.trainingTypes.empty}
                   </TableCell>
                 </TableRow>
               )}
@@ -116,13 +118,13 @@ export default function TrainingTypesPage() {
       </Paper>
 
       <TrainingTypeDialog open={dialogOpen} trainingType={editing} onClose={() => setDialogOpen(false)}
-        onSaved={(t) => {
+        onSaved={(type) => {
           setDialogOpen(false);
-          notify(`${t.name} saved`);
+          notify(t.common.saved(type.name));
           load();
         }} />
-      <ConfirmDialog open={!!toDelete} danger title="Delete training type?" confirmLabel="Delete"
-        message={`${toDelete?.name} will be permanently deleted.`}
+      <ConfirmDialog open={!!toDelete} danger title={t.trainingTypes.deleteTitle} confirmLabel={t.common.delete}
+        message={t.common.willBeDeleted(toDelete?.name ?? "")}
         onConfirm={remove} onCancel={() => setToDelete(null)} />
     </Stack>
   );

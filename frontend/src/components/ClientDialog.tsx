@@ -11,6 +11,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
 import { ApiError, Client, ClientInput, api } from "@/lib/api";
+import { useI18n } from "@/components/I18n";
 import { usePhone } from "@/components/usePhone";
 import ColorPicker, { CALENDAR_COLORS, leastUsedColor } from "@/components/ColorPicker";
 
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export default function ClientDialog({ open, client, usedColors, onClose, onSaved }: Props) {
+  const { t } = useI18n();
   const phone = usePhone();
   const [form, setForm] = useState<ClientInput>(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -68,7 +70,7 @@ export default function ClientDialog({ open, client, usedColors, onClose, onSave
       if (e instanceof ApiError) {
         setErrors(e.fieldErrors);
         setError(e.message);
-      } else setError("Could not reach the server");
+      } else setError(t.errors.server);
     } finally {
       setSaving(false);
     }
@@ -76,35 +78,35 @@ export default function ClientDialog({ open, client, usedColors, onClose, onSave
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" fullScreen={phone}>
-      <DialogTitle>{client ? "Edit client" : "New client"}</DialogTitle>
+      <DialogTitle>{client ? t.clients.editTitle : t.clients.newTitle}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField label="First name" required fullWidth autoFocus value={form.firstName}
+            <TextField label={t.common.firstName} required fullWidth autoFocus value={form.firstName}
               onChange={set("firstName")} error={!!errors.firstName} helperText={errors.firstName} />
-            <TextField label="Last name" required fullWidth value={form.lastName}
+            <TextField label={t.common.lastName} required fullWidth value={form.lastName}
               onChange={set("lastName")} error={!!errors.lastName} helperText={errors.lastName} />
           </Stack>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField label="Email" type="email" fullWidth value={form.email}
+            <TextField label={t.common.email} type="email" fullWidth value={form.email}
               onChange={set("email")} error={!!errors.email} helperText={errors.email} />
-            <TextField label="Phone" fullWidth value={form.phone}
+            <TextField label={t.common.phone} fullWidth value={form.phone}
               onChange={set("phone")} error={!!errors.phone} helperText={errors.phone} />
           </Stack>
-          <TextField label="Notes (goals, injuries, preferences…)" multiline minRows={3}
+          <TextField label={t.clients.notes} multiline minRows={3}
             value={form.notes} onChange={set("notes")} />
           <ColorPicker value={form.color} onChange={(color) => setForm((f) => ({ ...f, color }))} />
           <FormControlLabel
             control={<Switch checked={form.active}
               onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} />}
-            label="Active (shown in the scheduling sidebar)" />
+            label={t.clients.active} />
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t.common.cancel}</Button>
         <Button variant="contained" onClick={save} loading={saving}>
-          Save
+          {t.common.save}
         </Button>
       </DialogActions>
     </Dialog>

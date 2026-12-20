@@ -13,6 +13,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.scheduler.common.Texts.text;
+
 @Service
 @Transactional
 public class TrainingTypeService {
@@ -33,7 +35,8 @@ public class TrainingTypeService {
     @Transactional(readOnly = true)
     public TrainingType get(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Training type " + id + " not found"));
+                .orElseThrow(() -> new NotFoundException(
+                        text("Training type " + id + " not found", "Vrsta treninga " + id + " nije pronađena")));
     }
 
     public TrainingType create(TrainingTypeRequest req) {
@@ -60,15 +63,18 @@ public class TrainingTypeService {
     public void delete(Long id) {
         TrainingType t = get(id);
         if (appointments.existsByTrainingTypeId(id)) {
-            throw new ConflictException(t.getName()
-                    + " is used by appointments and can't be deleted. Mark it as inactive instead.");
+            throw new ConflictException(text(
+                    t.getName() + " is used by appointments and can't be deleted. Mark it as inactive instead.",
+                    "Brisanje nije moguće jer postoje termini: " + t.getName()
+                            + ". Umesto toga isključite opciju Aktivno."));
         }
         repository.delete(t);
     }
 
     private void requireUniqueName(String name, Long ownId) {
         repository.findByNameIgnoreCase(name).filter(other -> !other.getId().equals(ownId)).ifPresent(other -> {
-            throw new ConflictException("There is already a training type called " + other.getName());
+            throw new ConflictException(text("There is already a training type called ",
+                    "Već postoji vrsta treninga sa nazivom ") + other.getName());
         });
     }
 

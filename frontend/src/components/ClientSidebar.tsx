@@ -18,8 +18,9 @@ import SearchIcon from "@mui/icons-material/Search";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import {
-  APPOINTMENT_KINDS, AppointmentKind, Client, KIND_INFO, TrainingFormat, TrainingType,
+  APPOINTMENT_KINDS, AppointmentKind, Client, TrainingFormat, TrainingType,
 } from "@/lib/api";
+import { useI18n } from "@/components/I18n";
 
 export interface DropSettings {
   duration: number;
@@ -42,6 +43,7 @@ interface Props {
  * picks the client; the drop position picks the day and time.
  */
 export default function ClientSidebar({ clients, trainingTypes, settings, onSettingsChange, onAddClient }: Props) {
+  const { t } = useI18n();
   const listRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -68,13 +70,13 @@ export default function ClientSidebar({ clients, trainingTypes, settings, onSett
   return (
     <Paper variant="outlined" sx={{ p: 2, display: "flex", flexDirection: "column", gap: 2, height: "100%" }}>
       <Box>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Clients</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{t.sidebar.title}</Typography>
         <Typography variant="body2" color="text.secondary">
-          Drag a client onto the calendar to schedule an appointment at that day and time.
+          {t.sidebar.help}
         </Typography>
       </Box>
 
-      <TextField size="small" placeholder="Find client" value={query} onChange={(e) => setQuery(e.target.value)}
+      <TextField size="small" placeholder={t.sidebar.find} value={query} onChange={(e) => setQuery(e.target.value)}
         slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
 
       <Box ref={listRef} sx={{ flex: 1, overflowY: "auto", minHeight: 120 }}>
@@ -97,42 +99,43 @@ export default function ClientSidebar({ clients, trainingTypes, settings, onSett
           ))}
           {visible.length === 0 && (
             <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", py: 2 }}>
-              {clients.length === 0 ? "No clients yet." : "No matching clients."}
+              {clients.length === 0 ? t.sidebar.noClients : t.sidebar.noMatches}
             </Typography>
           )}
         </Stack>
       </Box>
 
-      <Button variant="outlined" startIcon={<PersonAddIcon />} onClick={onAddClient}>New client</Button>
+      <Button variant="outlined" startIcon={<PersonAddIcon />} onClick={onAddClient}>{t.sidebar.newClient}</Button>
 
       <Divider />
-      <Typography variant="subtitle2">When dropping a client</Typography>
-      <TextField select size="small" label="Appointment" fullWidth value={settings.kind}
+      <Typography variant="subtitle2">{t.sidebar.whenDropping}</Typography>
+      <TextField select size="small" label={t.sidebar.appointment} fullWidth value={settings.kind}
         onChange={(e) => onSettingsChange({ ...settings, kind: e.target.value as AppointmentKind })}>
-        {APPOINTMENT_KINDS.map((k) => <MenuItem key={k} value={k}>{KIND_INFO[k].label}</MenuItem>)}
+        {APPOINTMENT_KINDS.map((k) => <MenuItem key={k} value={k}>{t.kind[k]}</MenuItem>)}
       </TextField>
       {settings.kind === "TRAINING" && (
         <Stack direction="row" spacing={1}>
-          <TextField select size="small" label="Format" fullWidth value={settings.trainingFormat}
+          <TextField select size="small" label={t.common.format} fullWidth value={settings.trainingFormat}
             onChange={(e) => onSettingsChange({ ...settings, trainingFormat: e.target.value as TrainingFormat })}>
-            <MenuItem value="INDIVIDUAL">Individual</MenuItem>
-            <MenuItem value="GROUP">Group</MenuItem>
+            <MenuItem value="INDIVIDUAL">{t.common.individual}</MenuItem>
+            <MenuItem value="GROUP">{t.common.group}</MenuItem>
           </TextField>
-          <TextField select size="small" label="Type" fullWidth value={settings.trainingTypeId ?? ""}
+          <TextField select size="small" label={t.common.type} fullWidth value={settings.trainingTypeId ?? ""}
             onChange={(e) => onSettingsChange({ ...settings, trainingTypeId: Number(e.target.value) })}>
-            {trainingTypes.filter((t) => t.active).map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
+            {trainingTypes.filter((type) => type.active)
+              .map((type) => <MenuItem key={type.id} value={type.id}>{type.name}</MenuItem>)}
           </TextField>
         </Stack>
       )}
-      <TextField select size="small" label="Duration" fullWidth value={settings.duration}
+      <TextField select size="small" label={t.common.duration} fullWidth value={settings.duration}
         onChange={(e) => onSettingsChange({ ...settings, duration: Number(e.target.value) })}>
-        {[30, 45, 60, 75, 90, 120].map((d) => <MenuItem key={d} value={d}>{d} min</MenuItem>)}
+        {[30, 45, 60, 75, 90, 120].map((d) => <MenuItem key={d} value={d}>{t.minutes(d)}</MenuItem>)}
       </TextField>
-      <Tooltip title="Off: a pre-filled form opens so you can review details before saving. Doctor's appointments always open the form, because they need a doctor.">
+      <Tooltip title={t.sidebar.instantSaveHelp}>
         <FormControlLabel
           control={<Switch checked={settings.quickDrop}
             onChange={(e) => onSettingsChange({ ...settings, quickDrop: e.target.checked })} />}
-          label="Save instantly on drop" />
+          label={t.sidebar.instantSave} />
       </Tooltip>
     </Paper>
   );

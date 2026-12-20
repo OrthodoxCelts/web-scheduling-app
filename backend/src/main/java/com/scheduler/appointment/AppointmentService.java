@@ -6,6 +6,7 @@ import com.scheduler.client.Client;
 import com.scheduler.client.ClientService;
 import com.scheduler.common.ConflictException;
 import com.scheduler.common.NotFoundException;
+import com.scheduler.common.Texts;
 import com.scheduler.doctor.Doctor;
 import com.scheduler.doctor.DoctorService;
 import com.scheduler.doctor.StaffRole;
@@ -22,6 +23,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.scheduler.common.Texts.text;
+
 @Service
 @Transactional
 public class AppointmentService {
@@ -31,6 +34,7 @@ public class AppointmentService {
     static final int MAX_INDIVIDUAL_TRAINING = 2;
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter TIME_SR = DateTimeFormatter.ofPattern("d.M.yyyy. HH:mm");
 
     private final AppointmentRepository repository;
     private final ClientService clientService;
@@ -47,14 +51,14 @@ public class AppointmentService {
 
     @Transactional(readOnly = true)
     public List<Appointment> findInRange(OffsetDateTime from, OffsetDateTime to, Long clientId) {
-        if (!to.isAfter(from)) throw new IllegalArgumentException("'to' must be after 'from'");
+        if (!to.isAfter(from)) throw new IllegalArgumentException(text("'to' must be after 'from'", "'to' mora biti posle 'from'"));
         return repository.findInRange(from, to, clientId);
     }
 
     @Transactional(readOnly = true)
     public Appointment get(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Appointment " + id + " not found"));
+                .orElseThrow(() -> new NotFoundException(text("Appointment " + id + " not found", "Termin " + id + " nije pronađen")));
     }
 
     public Appointment create(AppointmentRequest req) {
@@ -101,29 +105,39 @@ public class AppointmentService {
     private static void validate(AppointmentRequest req) {
         validateTimes(req.start(), req.end());
         long people = req.clientIds().stream().distinct().count() + req.unnamedPeople();
-        require(people > 0, "Choose clients or enter how many people are coming");
+        require(people > 0, text("Choose clients or enter how many people are coming",
+                "Izaberite klijente ili unesite koliko osoba dolazi"));
         require(!req.clientIds().isEmpty() || req.doctorId() != null,
-                "Choose the doctor or trainer who leads an appointment without named clients");
+                text("Choose the doctor or trainer who leads an appointment without named clients",
+                        "Izaberite lekara ili trenera koji vodi termin bez imenovanih klijenata"));
         switch (req.kind()) {
             case THERAPY -> require(people <= MAX_THERAPY,
-                    "Physical therapy can have at most " + MAX_THERAPY + " people at the same time");
+                    text(
+                    "Physical therapy can have at most " + MAX_THERAPY + " people at the same time",
+                    "Na fizikalnoj terapiji mogu biti najviše " + MAX_THERAPY + " osobe u isto vreme"));
             case TRAINING -> {
-                require(req.trainingFormat() != null, "Choose individual or group training");
-                require(req.trainingTypeId() != null, "Choose a training type");
+                require(req.trainingFormat() != null, text("Choose individual or group training",
+                        "Izaberite individualni ili grupni trening"));
+                require(req.trainingTypeId() != null, text("Choose a training type", "Izaberite vrstu treninga"));
                 if (req.trainingFormat() == TrainingFormat.INDIVIDUAL) {
-                    require(people <= MAX_INDIVIDUAL_TRAINING, "Individual training can have at most "
-                            + MAX_INDIVIDUAL_TRAINING + " people. Use group training for more");
+                    require(people <= MAX_INDIVIDUAL_TRAINING, text(
+                            "Individual training can have at most " + MAX_INDIVIDUAL_TRAINING
+                                    + " people. Use group training for more",
+                            "Na individualnom treningu mogu biti najviše " + MAX_INDIVIDUAL_TRAINING
+                                    + " osobe. Za više osoba izaberite grupni trening"));
                 }
             }
             case DOCTOR_VISIT -> {
-                require(people == 1, "A doctor's appointment is for one person");
-                require(req.doctorId() != null, "Choose the doctor who performs the appointment");
+                require(people == 1, text("A doctor's appointment is for one person",
+                        "Pregled kod lekara je za jednu osobu"));
+                require(req.doctorId() != null, text("Choose the doctor who performs the appointment",
+                        "Izaberite lekara koji obavlja pregled"));
             }
         }
     }
 
     private static void validateTimes(OffsetDateTime start, OffsetDateTime end) {
-        require(end.isAfter(start), "End time must be after start time");
+        require(end.isAfter(start), text("End time must be after start time", "Kraj mora biti posle početka"));
     }
 
     private static void require(boolean ok, String message) {
@@ -141,7 +155,8 @@ public class AppointmentService {
         a.setUnnamedPeople(req.unnamedPeople());
         Doctor leader = req.doctorId() == null ? null : doctorService.get(req.doctorId());
         require(req.kind() != AppointmentKind.DOCTOR_VISIT || leader.getRole() == StaffRole.DOCTOR,
-                "A doctor's appointment must be led by a doctor, not a trainer");
+                text("A doctor's appointment must be led by a doctor, not a trainer",
+                        "Pregled mora da vodi lekar, a ne trener"));
         a.setDoctor(leader);
         a.setKind(req.kind());
         a.setTrainingFormat(training ? req.trainingFormat() : null);
@@ -166,7 +181,7 @@ public class AppointmentService {
                 .map(other -> describeClash(a, other))
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining("; "));
-        if (!clashes.isEmpty()) throw new ConflictException("Double booking: " + clashes);
+        if (!clashes.isEmpty()) throw new ConflictException(text("Double booking: ", "Dvostruko zakazivanje: ") + clashes);
     }
 
     /** Hard limit: can't be overridden with allowOverlap. */
@@ -182,8 +197,11 @@ public class AppointmentService {
                         .filter(o -> !o.getStartTime().isAfter(t) && o.getEndTime().isAfter(t))
                         .mapToInt(Appointment::getHeadcount).sum())
                 .max().orElse(0);
-        require(peak + a.getHeadcount() <= MAX_THERAPY, "Physical therapy can have at most "
-                + MAX_THERAPY + " people at the same time, and " + peak + " already booked then");
+        require(peak + a.getHeadcount() <= MAX_THERAPY, text(
+                "Physical therapy can have at most " + MAX_THERAPY + " people at the same time, and "
+                        + peak + " already booked then",
+                "Na fizikalnoj terapiji mogu biti najviše " + MAX_THERAPY
+                        + " osobe u isto vreme, a tada je već zakazano: " + peak));
     }
 
     /**
@@ -192,17 +210,20 @@ public class AppointmentService {
      * because several people can be treated at once.
      */
     private static String describeClash(Appointment a, Appointment other) {
-        String at = " (" + TIME.format(other.getStartTime()
+        String at = " (" + (Texts.serbian() ? TIME_SR : TIME).format(other.getStartTime()
                 .withOffsetSameInstant(a.getStartTime().getOffset())) + ")";
         Set<Long> ids = a.getClients().stream().map(Client::getId).collect(Collectors.toSet());
         String shared = names(other.getClients().stream().filter(c -> ids.contains(c.getId())));
-        if (!shared.isEmpty()) return shared + " already booked for " + other.getTitle() + at;
+        if (!shared.isEmpty()) return shared
+                + text(" already booked for ", " – već zakazano: ") + displayTitle(other) + at;
 
         boolean bothTherapy = a.getKind() == AppointmentKind.THERAPY
                 && other.getKind() == AppointmentKind.THERAPY;
         if (bothTherapy || !Objects.equals(doctorId(a), doctorId(other))) return null;
-        String with = other.getTitle() + " with " + attendees(other) + at;
-        return a.getDoctor() == null ? "overlaps " + with : a.getDoctor().getFullName() + " has " + with;
+        String with = displayTitle(other) + text(" with ", ", ") + attendees(other) + at;
+        return a.getDoctor() == null
+                ? text("overlaps ", "preklapa se sa terminom: ") + with
+                : a.getDoctor().getFullName() + text(" has ", " već ima termin: ") + with;
     }
 
     private static Long doctorId(Appointment a) {
@@ -214,9 +235,20 @@ public class AppointmentService {
     }
 
     private static String attendees(Appointment a) {
-        String unnamed = a.getUnnamedPeople() == 0 ? "" : a.getUnnamedPeople() + " unnamed";
+        String unnamed = a.getUnnamedPeople() == 0 ? "" : a.getUnnamedPeople() + text(" unnamed", " bez imena");
         return Stream.of(names(a.getClients().stream()), unnamed)
                 .filter(s -> !s.isEmpty()).collect(Collectors.joining(" + "));
+    }
+
+    /** Generated titles are stored in English and translated when shown; custom ones are shown as typed. */
+    private static String displayTitle(Appointment a) {
+        if (!Texts.serbian() || !a.getTitle().equals(defaultTitle(a))) return a.getTitle();
+        return switch (a.getKind()) {
+            case THERAPY -> "Fizikalna terapija";
+            case DOCTOR_VISIT -> "Pregled kod lekara";
+            case TRAINING -> (a.getTrainingFormat() == TrainingFormat.GROUP ? "Grupni trening: " : "Trening: ")
+                    + a.getTrainingType().getName();
+        };
     }
 
     private static String defaultTitle(Appointment a) {

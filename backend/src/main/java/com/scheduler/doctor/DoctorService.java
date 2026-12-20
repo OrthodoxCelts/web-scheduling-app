@@ -10,6 +10,8 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 
+import static com.scheduler.common.Texts.text;
+
 @Service
 @Transactional
 public class DoctorService {
@@ -30,7 +32,8 @@ public class DoctorService {
     @Transactional(readOnly = true)
     public Doctor get(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Doctor or trainer " + id + " not found"));
+                .orElseThrow(() -> new NotFoundException(
+                        text("Doctor or trainer " + id + " not found", "Lekar ili trener " + id + " nije pronađen")));
     }
 
     public Doctor create(DoctorRequest req) {
@@ -48,8 +51,10 @@ public class DoctorService {
     public void delete(Long id) {
         Doctor d = get(id);
         if (appointments.existsByDoctorId(id)) {
-            throw new ConflictException(d.getFullName()
-                    + " has appointments and can't be deleted. Mark them as inactive instead.");
+            throw new ConflictException(text(
+                    d.getFullName() + " has appointments and can't be deleted. Mark them as inactive instead.",
+                    "Brisanje nije moguće jer postoje termini: " + d.getFullName()
+                            + ". Umesto toga isključite opciju Aktivno."));
         }
         repository.delete(d);
     }

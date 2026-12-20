@@ -25,9 +25,11 @@ import { Client, api } from "@/lib/api";
 import ClientDialog from "@/components/ClientDialog";
 import PhoneDetails, { hideOnPhone } from "@/components/PhoneDetails";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { useI18n } from "@/components/I18n";
 import { useNotify } from "@/components/Notifier";
 
 export default function ClientsPage() {
+  const { t } = useI18n();
   const notify = useNotify();
   const [clients, setClients] = useState<Client[]>([]);
   const [query, setQuery] = useState("");
@@ -41,25 +43,25 @@ export default function ClientsPage() {
     try {
       setClients(await api.clients.list(q));
     } catch {
-      notify("Could not load clients", "error");
+      notify(t.errors.loadClients, "error");
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [notify, t]);
 
   useEffect(() => {
-    const t = setTimeout(() => load(query), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => load(query), 250);
+    return () => clearTimeout(timer);
   }, [query, load]);
 
   const remove = async () => {
     if (!toDelete) return;
     try {
       await api.clients.remove(toDelete.id);
-      notify(`${toDelete.fullName} deleted`);
+      notify(t.common.deleted(toDelete.fullName));
       load(query);
     } catch {
-      notify("Delete failed", "error");
+      notify(t.errors.delete, "error");
     } finally {
       setToDelete(null);
     }
@@ -68,13 +70,13 @@ export default function ClientsPage() {
   return (
     <Stack spacing={2} sx={{ maxWidth: 1100, mx: "auto" }}>
       <Stack direction="row" sx={{ alignItems: "center", gap: 2, flexWrap: "wrap" }}>
-        <Typography variant="h5" sx={{ fontWeight: 600, flexGrow: 1 }}>Clients</Typography>
-        <TextField size="small" placeholder="Search name, email, phone" value={query}
+        <Typography variant="h5" sx={{ fontWeight: 600, flexGrow: 1 }}>{t.clients.title}</Typography>
+        <TextField size="small" placeholder={t.clients.search} value={query}
           onChange={(e) => setQuery(e.target.value)}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
         <Button variant="contained" startIcon={<AddIcon />} disabled={loading}
           onClick={() => { setEditing(null); setDialogOpen(true); }}>
-          Add client
+          {t.clients.add}
         </Button>
       </Stack>
 
@@ -84,11 +86,11 @@ export default function ClientsPage() {
           <Table>
             <TableHead>
               <TableRow>
-                <TableCell>Name</TableCell>
-                <TableCell sx={hideOnPhone}>Email</TableCell>
-                <TableCell sx={hideOnPhone}>Phone</TableCell>
-                <TableCell sx={hideOnPhone}>Notes</TableCell>
-                <TableCell sx={hideOnPhone}>Status</TableCell>
+                <TableCell>{t.common.name}</TableCell>
+                <TableCell sx={hideOnPhone}>{t.common.email}</TableCell>
+                <TableCell sx={hideOnPhone}>{t.common.phone}</TableCell>
+                <TableCell sx={hideOnPhone}>{t.common.notes}</TableCell>
+                <TableCell sx={hideOnPhone}>{t.common.status}</TableCell>
                 <TableCell align="right" />
               </TableRow>
             </TableHead>
@@ -102,7 +104,7 @@ export default function ClientsPage() {
                       </Avatar>
                       <div>
                         {c.fullName}
-                        <PhoneDetails lines={[!c.active && "Inactive", c.email]} phone={c.phone} />
+                        <PhoneDetails lines={[!c.active && t.common.inactive, c.email]} phone={c.phone} />
                       </div>
                     </Stack>
                   </TableCell>
@@ -112,14 +114,14 @@ export default function ClientsPage() {
                     {c.notes ?? ""}
                   </TableCell>
                   <TableCell sx={hideOnPhone}>
-                    <Chip size="small" label={c.active ? "Active" : "Inactive"}
+                    <Chip size="small" label={c.active ? t.common.active : t.common.inactive}
                       color={c.active ? "success" : "default"} variant="outlined" />
                   </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                    <Tooltip title="Edit">
+                    <Tooltip title={t.common.edit}>
                       <IconButton onClick={() => { setEditing(c); setDialogOpen(true); }}><EditIcon /></IconButton>
                     </Tooltip>
-                    <Tooltip title="Delete">
+                    <Tooltip title={t.common.delete}>
                       <IconButton onClick={() => setToDelete(c)}><DeleteIcon /></IconButton>
                     </Tooltip>
                   </TableCell>
@@ -128,7 +130,7 @@ export default function ClientsPage() {
               {!loading && clients.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} align="center" sx={{ py: 6, color: "text.secondary" }}>
-                    No clients yet. Add your first client to start scheduling.
+                    {t.clients.empty}
                   </TableCell>
                 </TableRow>
               )}
@@ -140,11 +142,11 @@ export default function ClientsPage() {
       <ClientDialog usedColors={clients.map((c) => c.color)} open={dialogOpen} client={editing} onClose={() => setDialogOpen(false)}
         onSaved={(c) => {
           setDialogOpen(false);
-          notify(`${c.fullName} saved`);
+          notify(t.common.saved(c.fullName));
           load(query);
         }} />
-      <ConfirmDialog open={!!toDelete} danger title="Delete client?" confirmLabel="Delete"
-        message={`${toDelete?.fullName} and their own appointments will be permanently deleted. They will be removed from appointments shared with other people.`}
+      <ConfirmDialog open={!!toDelete} danger title={t.clients.deleteTitle} confirmLabel={t.common.delete}
+        message={t.clients.deleteMessage(toDelete?.fullName ?? "")}
         onConfirm={remove} onCancel={() => setToDelete(null)} />
     </Stack>
   );

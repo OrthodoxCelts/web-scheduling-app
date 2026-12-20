@@ -1,15 +1,17 @@
 "use client";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin, { DateClickArg, DropArg } from "@fullcalendar/interaction";
 import type {
-  DateSelectArg, EventClickArg, EventContentArg, EventDropArg, EventSourceFuncArg,
+  DateSelectArg, EventClickArg, EventContentArg, EventDropArg, EventSourceFuncArg, LocaleInput,
 } from "@fullcalendar/core";
 import type { EventResizeDoneArg } from "@fullcalendar/interaction";
 import Box from "@mui/material/Box";
-import { Appointment, AppointmentKind, ColorBy, KIND_INFO, ROLE_LABEL, STATUS_LABEL, api, appointmentColor, clientNames, textOn } from "@/lib/api";
+import { Appointment, AppointmentKind, ColorBy, KIND_COLOR, api, appointmentColor, textOn } from "@/lib/api";
+import { LOCALE, Messages, clientNames, displayTitle } from "@/lib/i18n";
+import { useI18n } from "@/components/I18n";
 import KindIcon from "@/components/KindIcon";
 import { usePhone } from "@/components/usePhone";
 
@@ -24,16 +26,17 @@ interface Props {
   onLoadError: () => void;
 }
 
-function renderEvent(arg: EventContentArg) {
+function renderEvent(t: Messages, arg: EventContentArg) {
   const a = arg.event.extendedProps.appointment as Appointment | undefined;
   if (!a) {
     // Drag preview of a client coming from the sidebar.
     return <Box sx={{ px: 0.5, fontSize: 12 }}><b>{arg.timeText}</b> {arg.event.title}</Box>;
   }
-  const doctor = a.doctor && `${a.doctor.fullName}${a.doctor.external ? " (external)" : ""}`;
-  const led = doctor && `${ROLE_LABEL[a.doctor!.role]}: ${doctor}`;
+  const doctor = a.doctor && `${a.doctor.fullName}${a.doctor.external ? ` (${t.calendar.external})` : ""}`;
+  const led = doctor && `${t.role[a.doctor!.role]}: ${doctor}`;
   const tooltip = [
-    `${arg.timeText} ${a.title}`, clientNames(a, Infinity), led, a.location, `Status: ${STATUS_LABEL[a.status]}`,
+    `${arg.timeText} ${displayTitle(t, a)}`, clientNames(t, a, Infinity), led, a.location,
+    t.calendar.statusLine(t.status[a.status]),
   ].filter(Boolean).join("\n");
   return (
     <Box title={tooltip} sx={{ overflow: "hidden", px: 0.5, lineHeight: 1.25, fontSize: 12, width: "100%", height: "100%" }}>
@@ -41,8 +44,8 @@ function renderEvent(arg: EventContentArg) {
       <Box component="span" sx={{
         display: "inline-flex", p: "2px", mr: 0.5, borderRadius: "50%", bgcolor: "#fff", verticalAlign: "middle",
       }}>
-        <KindIcon kind={a.kind} titleAccess={KIND_INFO[a.kind].label}
-          sx={{ fontSize: 12, color: KIND_INFO[a.kind].color }} />
+        <KindIcon kind={a.kind} titleAccess={t.kind[a.kind]}
+          sx={{ fontSize: 12, color: KIND_COLOR[a.kind] }} />
       </Box>
       <Box component="span" sx={{ display: "inline-flex", gap: "2px", mr: 0.5 }}>
         {a.clients.slice(0, 4).map((c) => (
@@ -50,10 +53,10 @@ function renderEvent(arg: EventContentArg) {
             sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: c.color, border: "1px solid #fff" }} />
         ))}
       </Box>
-      <b>{a.status === "COMPLETED" && "✓ "}{arg.timeText}</b> {clientNames(a)}
+      <b>{a.status === "COMPLETED" && "✓ "}{arg.timeText}</b> {clientNames(t, a)}
       {arg.view.type !== "dayGridMonth" && (
         <>
-          <Box sx={{ opacity: 0.9 }}>{a.title}</Box>
+          <Box sx={{ opacity: 0.9 }}>{displayTitle(t, a)}</Box>
           {doctor && <Box sx={{ opacity: 0.9 }}>{doctor}</Box>}
         </>
       )}
@@ -61,10 +64,34 @@ function renderEvent(arg: EventContentArg) {
   );
 }
 
+/** Our own rather than FullCalendar's "sr", which formats dates in Cyrillic. */
+const calendarLocale = (code: string, { calendar: c }: Messages): LocaleInput => {
+  const units: Record<string, string> = { day: c.day, week: c.week, month: c.month };
+  // FullCalendar passes the English name of the view's unit as the second argument.
+  const unit = (_: string, name: string) => units[name] ?? c.day;
+  return {
+    code,
+    buttonText: { today: c.today, month: c.month, week: c.week, day: c.day },
+    buttonHints: {
+      prev: (text: string, name: string) => c.previous(unit(text, name)),
+      next: (text: string, name: string) => c.next(unit(text, name)),
+      today: c.today,
+    },
+    viewHint: (text: string) => c.view(text),
+    navLinkHint: (date: string) => c.goTo(date),
+    moreLinkText: (n: number) => c.more(n),
+    moreLinkHint: (n: number) => c.moreHint(n),
+    closeHint: c.close,
+  };
+};
+
 const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCalendar(props, ref) {
   // FullCalendar can keep the callbacks it was first given; read the latest props through a ref
   // so handlers always see current state (e.g. the sidebar's drop settings).
+  const { language, t } = useI18n();
   const phone = usePhone();
+  const locale = useMemo(() => calendarLocale(LOCALE[language], t), [language, t]);
+  const eventContent = useCallback((arg: EventContentArg) => renderEvent(t, arg), [t]);
   const calendar = useRef<FullCalendar>(null);
   useImperativeHandle(ref, () => calendar.current!);
 
@@ -78,8 +105,8 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
     });
   }, [phone]);
 
-  const latest = useRef(props);
-  latest.current = props;
+  const latest = useRef({ ...props, t });
+  latest.current = { ...props, t };
   const p = {
     onDropClient: (...a: Parameters<Props["onDropClient"]>) => latest.current.onDropClient(...a),
     onSelectRange: (...a: Parameters<Props["onSelectRange"]>) => latest.current.onSelectRange(...a),
@@ -94,7 +121,7 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
           const color = appointmentColor(a, latest.current.colorBy);
           return {
             id: String(a.id),
-            title: clientNames(a),
+            title: clientNames(latest.current.t, a),
             start: a.start,
             end: a.end,
             backgroundColor: color,
@@ -140,10 +167,10 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
           left: "prev,next today", center: "title",
           right: phone ? "dayGridMonth,timeGridThreeDay,timeGridDay" : "dayGridMonth,timeGridWeek,timeGridDay",
         }}
-        views={{ timeGridThreeDay: { type: "timeGrid", duration: { days: 3 }, buttonText: "3 days" } }}
+        views={{ timeGridThreeDay: { type: "timeGrid", duration: { days: 3 }, buttonText: t.calendar.threeDays } }}
         navLinks // tapping a day's number opens that day
         longPressDelay={400} // touch: hold an appointment to drag it, or empty time to select a range
-        buttonText={{ today: "Today", month: "Month", week: "Week", day: "Day" }}
+        locale={locale}
         height="100%"
         firstDay={1}
         allDaySlot={false}
@@ -163,7 +190,7 @@ const SchedulerCalendar = forwardRef<FullCalendar, Props>(function SchedulerCale
         eventDisplay="block"
         slotEventOverlap={false} // parallel appointments sit side by side
         events={loadEvents}
-        eventContent={renderEvent}
+        eventContent={eventContent}
         drop={(info: DropArg) =>
           p.onDropClient(Number(info.draggedEl.dataset.clientId), info.date, info.allDay)}
         select={(info: DateSelectArg) => {

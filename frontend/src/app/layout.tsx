@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import Providers from "./providers";
 import NavBar from "@/components/NavBar";
+import { LANGUAGE_COOKIE, LOCALE, MESSAGES, parseLanguage } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "Web scheduling app",
-  description: "Schedule physical therapy, trainings and doctor's appointments",
-};
+const readLanguage = async () => parseLanguage((await cookies()).get(LANGUAGE_COOKIE)?.value);
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export async function generateMetadata(): Promise<Metadata> {
+  const t = MESSAGES[await readLanguage()];
+  return { title: t.appName, description: t.appDescription };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const language = await readLanguage();
   return (
-    <html lang="en">
+    <html lang={LOCALE[language]}>
       <body>
         <AppRouterCacheProvider>
-          <Providers>
+          <Providers language={language}>
             <NavBar />
             <main style={{ padding: "clamp(8px, 2vw, 16px)" }}>{children}</main>
           </Providers>
