@@ -2,6 +2,7 @@ package com.scheduler.appointment;
 
 import com.scheduler.client.Client;
 import com.scheduler.doctor.Doctor;
+import com.scheduler.trainingtype.TrainingType;
 import jakarta.persistence.*;
 
 import java.time.OffsetDateTime;
@@ -43,8 +44,8 @@ public class Appointment {
     @Column(name = "training_format")
     private TrainingFormat trainingFormat;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "training_type")
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "training_type_id")
     private TrainingType trainingType;
 
     @Column(name = "start_time", nullable = false)
@@ -100,6 +101,12 @@ public class Appointment {
     public void setLocation(String location) { this.location = location; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    /** The status as stored. Use {@link #getCurrentStatus()} for what users should see. */
     public AppointmentStatus getStatus() { return status; }
+    /** A scheduled appointment whose end time has passed is completed. */
+    public AppointmentStatus getCurrentStatus() {
+        return status == AppointmentStatus.SCHEDULED && !endTime.isAfter(OffsetDateTime.now())
+                ? AppointmentStatus.COMPLETED : status;
+    }
     public void setStatus(AppointmentStatus status) { this.status = status; }
 }

@@ -23,6 +23,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import SearchIcon from "@mui/icons-material/Search";
 import { Client, api } from "@/lib/api";
 import ClientDialog from "@/components/ClientDialog";
+import PhoneDetails, { hideOnPhone } from "@/components/PhoneDetails";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useNotify } from "@/components/Notifier";
 
@@ -84,10 +85,10 @@ export default function ClientsPage() {
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
-                <TableCell>Email</TableCell>
-                <TableCell>Phone</TableCell>
-                <TableCell>Notes</TableCell>
-                <TableCell>Status</TableCell>
+                <TableCell sx={hideOnPhone}>Email</TableCell>
+                <TableCell sx={hideOnPhone}>Phone</TableCell>
+                <TableCell sx={hideOnPhone}>Notes</TableCell>
+                <TableCell sx={hideOnPhone}>Status</TableCell>
                 <TableCell align="right" />
               </TableRow>
             </TableHead>
@@ -99,15 +100,18 @@ export default function ClientsPage() {
                       <Avatar sx={{ bgcolor: c.color, width: 32, height: 32, fontSize: 14 }}>
                         {c.firstName[0]}{c.lastName[0]}
                       </Avatar>
-                      <span>{c.fullName}</span>
+                      <div>
+                        {c.fullName}
+                        <PhoneDetails lines={[!c.active && "Inactive", c.email]} phone={c.phone} />
+                      </div>
                     </Stack>
                   </TableCell>
-                  <TableCell>{c.email ?? "—"}</TableCell>
-                  <TableCell>{c.phone ?? "—"}</TableCell>
-                  <TableCell sx={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <TableCell sx={hideOnPhone}>{c.email ?? "—"}</TableCell>
+                  <TableCell sx={hideOnPhone}>{c.phone ?? "—"}</TableCell>
+                  <TableCell sx={{ ...hideOnPhone, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {c.notes ?? ""}
                   </TableCell>
-                  <TableCell>
+                  <TableCell sx={hideOnPhone}>
                     <Chip size="small" label={c.active ? "Active" : "Inactive"}
                       color={c.active ? "success" : "default"} variant="outlined" />
                   </TableCell>

@@ -3,6 +3,7 @@ package com.scheduler.appointment;
 import com.scheduler.client.Client;
 import com.scheduler.doctor.Doctor;
 import com.scheduler.doctor.StaffRole;
+import com.scheduler.trainingtype.TrainingType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -25,7 +26,7 @@ public final class AppointmentDtos {
             Long doctorId,
             /* Both required for TRAINING, ignored otherwise. */
             TrainingFormat trainingFormat,
-            TrainingType trainingType,
+            Long trainingTypeId,
             @Size(max = 150) String title,
             @NotNull OffsetDateTime start,
             @NotNull OffsetDateTime end,
@@ -54,6 +55,12 @@ public final class AppointmentDtos {
         }
     }
 
+    public record TrainingTypeSummary(Long id, String name) {
+        static TrainingTypeSummary from(TrainingType t) {
+            return t == null ? null : new TrainingTypeSummary(t.getId(), t.getName());
+        }
+    }
+
     public record AppointmentResponse(
             Long id,
             AppointmentKind kind,
@@ -61,7 +68,7 @@ public final class AppointmentDtos {
             int unnamedPeople,
             DoctorSummary doctor,
             TrainingFormat trainingFormat,
-            TrainingType trainingType,
+            TrainingTypeSummary trainingType,
             String title,
             OffsetDateTime start,
             OffsetDateTime end,
@@ -72,9 +79,10 @@ public final class AppointmentDtos {
         public static AppointmentResponse from(Appointment a) {
             return new AppointmentResponse(a.getId(), a.getKind(),
                     a.getClients().stream().map(ClientSummary::from).toList(), a.getUnnamedPeople(),
-                    DoctorSummary.from(a.getDoctor()), a.getTrainingFormat(), a.getTrainingType(),
+                    DoctorSummary.from(a.getDoctor()), a.getTrainingFormat(),
+                    TrainingTypeSummary.from(a.getTrainingType()),
                     a.getTitle(), a.getStartTime(), a.getEndTime(),
-                    a.getLocation(), a.getNotes(), a.getStatus());
+                    a.getLocation(), a.getNotes(), a.getCurrentStatus());
         }
     }
 }

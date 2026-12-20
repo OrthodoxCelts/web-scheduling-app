@@ -20,6 +20,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { ApiError, Doctor, ROLE_LABEL, api } from "@/lib/api";
 import DoctorDialog from "@/components/DoctorDialog";
+import PhoneDetails, { hideOnPhone } from "@/components/PhoneDetails";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useNotify } from "@/components/Notifier";
 
@@ -76,12 +77,12 @@ export default function DoctorsPage() {
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
-                <TableCell>Role</TableCell>
-                <TableCell>Specialty</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell>Email</TableCell>
-                <TableCell>Phone</TableCell>
-                <TableCell>Status</TableCell>
+                <TableCell sx={hideOnPhone}>Role</TableCell>
+                <TableCell sx={hideOnPhone}>Specialty</TableCell>
+                <TableCell sx={hideOnPhone}>Type</TableCell>
+                <TableCell sx={hideOnPhone}>Email</TableCell>
+                <TableCell sx={hideOnPhone}>Phone</TableCell>
+                <TableCell sx={hideOnPhone}>Status</TableCell>
                 <TableCell align="right" />
               </TableRow>
             </TableHead>
@@ -93,13 +94,18 @@ export default function DoctorsPage() {
                       display: "inline-block", width: 12, height: 12, borderRadius: "50%", bgcolor: d.color, mr: 1,
                     }} />
                     {d.fullName}
+                    <PhoneDetails phone={d.phone} lines={[
+                      !d.active && "Inactive",
+                      [ROLE_LABEL[d.role], d.external && "external", d.specialty].filter(Boolean).join(", "),
+                      d.email,
+                    ]} />
                   </TableCell>
-                  <TableCell>{ROLE_LABEL[d.role]}</TableCell>
-                  <TableCell>{d.specialty ?? "—"}</TableCell>
-                  <TableCell>{d.external ? "External" : "In-house"}</TableCell>
-                  <TableCell>{d.email ?? "—"}</TableCell>
-                  <TableCell>{d.phone ?? "—"}</TableCell>
-                  <TableCell>
+                  <TableCell sx={hideOnPhone}>{ROLE_LABEL[d.role]}</TableCell>
+                  <TableCell sx={hideOnPhone}>{d.specialty ?? "—"}</TableCell>
+                  <TableCell sx={hideOnPhone}>{d.external ? "External" : "In-house"}</TableCell>
+                  <TableCell sx={hideOnPhone}>{d.email ?? "—"}</TableCell>
+                  <TableCell sx={hideOnPhone}>{d.phone ?? "—"}</TableCell>
+                  <TableCell sx={hideOnPhone}>
                     <Chip size="small" label={d.active ? "Active" : "Inactive"}
                       color={d.active ? "success" : "default"} variant="outlined" />
                   </TableCell>

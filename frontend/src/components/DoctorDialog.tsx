@@ -13,6 +13,7 @@ import Alert from "@mui/material/Alert";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import { ApiError, Doctor, DoctorInput, ROLE_LABEL, StaffRole, api } from "@/lib/api";
+import { usePhone } from "@/components/usePhone";
 import ColorPicker, { CALENDAR_COLORS, leastUsedColor } from "@/components/ColorPicker";
 
 const empty: DoctorInput = {
@@ -29,6 +30,7 @@ interface Props {
 }
 
 export default function DoctorDialog({ open, doctor, usedColors, onClose, onSaved }: Props) {
+  const phone = usePhone();
   const [form, setForm] = useState<DoctorInput>(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export default function DoctorDialog({ open, doctor, usedColors, onClose, onSave
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" fullScreen={phone}>
       <DialogTitle>{`${doctor ? "Edit" : "New"} ${ROLE_LABEL[form.role].toLowerCase()}`}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
