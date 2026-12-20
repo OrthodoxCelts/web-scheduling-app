@@ -1,5 +1,5 @@
 import type { Dayjs } from "dayjs";
-import type { Appointment, AppointmentKind, AppointmentStatus, StaffRole, TrainingFormat } from "@/lib/api";
+import type { Appointment, AppointmentKind, AppointmentStatus, StaffRole, TrainingFormat, UserRole } from "@/lib/api";
 
 export type Language = "sr" | "en";
 
@@ -57,6 +57,7 @@ const en = {
     loadDoctors: "Could not load doctors and trainers",
     loadTrainingTypes: "Could not load training types",
     loadAppointments: "Could not load appointments",
+    loadUsers: "Could not load users",
   },
   nav: { calendar: "Calendar", clients: "Clients", doctors: "Doctors & trainers", trainingTypes: "Training types" },
 
@@ -181,6 +182,54 @@ const en = {
     nameExample: "Boxing, stretching…",
     active: "Active (can be chosen for new trainings)",
   },
+
+  auth: {
+    title: "Log in",
+    login: "Log in",
+    logout: "Log out",
+    logoutFailed: "Could not log out",
+    account: "Account",
+    password: "Password",
+    showPassword: "Show password",
+    forgot: "Forgot your password? Ask an administrator for a new link.",
+    retry: "Try again",
+    choosePassword: "Choose a password",
+    choosePasswordFor: (name: string, email: string) => `${name}, you will log in with ${email}.`,
+    newPassword: "New password",
+    repeatPassword: "Repeat the password",
+    passwordHelp: (min: number) => `At least ${min} characters`,
+    passwordsDiffer: "The passwords are not the same",
+    passwordSaved: "Password saved. You can log in now.",
+    incompleteLink: "The link is not complete. Copy all of it, or ask an administrator for a new one.",
+    toLogin: "Go to login",
+  },
+
+  users: {
+    title: "Users",
+    add: "Add user",
+    role: "Role",
+    roles: { ADMIN: "Administrator", STAFF: "Staff" } as Record<UserRole, string>,
+    roleHelp: "Administrators also manage users",
+    pending: "No password yet",
+    you: "you",
+    deleteTitle: "Delete user?",
+    editTitle: "Edit user",
+    newTitle: "New user",
+    active: "Active (can log in)",
+    createLink: "New password link",
+    createLinkTitle: "Create a new password link?",
+    createLinkMessage: (name: string) =>
+      `You will get a link with which ${name} can choose a new password. Any earlier link stops working.`,
+    create: "Create link",
+    createLinkFailed: "Could not create the link",
+    linkTitle: (name: string) => `Link for ${name}`,
+    linkHelp: "Send this link only to them: whoever opens it can choose the password. It works once, for 3 days, and won't be shown again.",
+    link: "Link",
+    copy: "Copy",
+    copied: "Link copied",
+    copyManually: "The browser didn't allow copying. The link is selected, copy it yourself.",
+    done: "Done",
+  },
 };
 
 export type Messages = typeof en;
@@ -234,6 +283,7 @@ const sr: Messages = {
     loadDoctors: "Učitavanje lekara i trenera nije uspelo",
     loadTrainingTypes: "Učitavanje vrsta treninga nije uspelo",
     loadAppointments: "Učitavanje termina nije uspelo",
+    loadUsers: "Učitavanje korisnika nije uspelo",
   },
   nav: { calendar: "Kalendar", clients: "Klijenti", doctors: "Lekari i treneri", trainingTypes: "Vrste treninga" },
 
@@ -354,6 +404,54 @@ const sr: Messages = {
     name: "Naziv",
     nameExample: "Boks, istezanje…",
     active: "Aktivno (može se izabrati za nove treninge)",
+  },
+
+  auth: {
+    title: "Prijava",
+    login: "Prijavi se",
+    logout: "Odjavi se",
+    logoutFailed: "Odjava nije uspela",
+    account: "Nalog",
+    password: "Lozinka",
+    showPassword: "Prikaži lozinku",
+    forgot: "Zaboravljena lozinka? Zatražite novi link od administratora.",
+    retry: "Pokušaj ponovo",
+    choosePassword: "Izaberite lozinku",
+    choosePasswordFor: (name, email) => `${name}, prijavljivaćete se emailom ${email}.`,
+    newPassword: "Nova lozinka",
+    repeatPassword: "Ponovite lozinku",
+    passwordHelp: (min) => `Najmanje ${min} znakova`,
+    passwordsDiffer: "Lozinke nisu iste",
+    passwordSaved: "Lozinka je sačuvana. Sada možete da se prijavite.",
+    incompleteLink: "Link nije potpun. Kopirajte ga celog ili zatražite novi od administratora.",
+    toLogin: "Idi na prijavu",
+  },
+
+  users: {
+    title: "Korisnici",
+    add: "Dodaj korisnika",
+    role: "Uloga",
+    roles: { ADMIN: "Administrator", STAFF: "Osoblje" },
+    roleHelp: "Administratori upravljaju i korisnicima",
+    pending: "Još nema lozinku",
+    you: "vi",
+    deleteTitle: "Obrisati korisnika?",
+    editTitle: "Izmena korisnika",
+    newTitle: "Novi korisnik",
+    active: "Aktivan korisnik (može da se prijavi)",
+    createLink: "Novi link za lozinku",
+    createLinkTitle: "Napraviti novi link za lozinku?",
+    createLinkMessage: (name) =>
+      `Dobićete link za izbor nove lozinke. Korisnik: ${name}. Raniji link prestaje da važi.`,
+    create: "Napravi link",
+    createLinkFailed: "Pravljenje linka nije uspelo",
+    linkTitle: (name) => `Link za lozinku: ${name}`,
+    linkHelp: "Pošaljite ovaj link samo toj osobi: ko ga otvori, može da izabere lozinku. Važi jednom, 3 dana, i neće biti ponovo prikazan.",
+    link: "Link",
+    copy: "Kopiraj",
+    copied: "Link je kopiran",
+    copyManually: "Pregledač nije dozvolio kopiranje. Link je označen, kopirajte ga sami.",
+    done: "Gotovo",
   },
 };
 

@@ -127,6 +127,30 @@ export const textOn = (hex: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? "#000000" : "#ffffff";
 };
 
+export type UserRole = "ADMIN" | "STAFF";
+
+/** Someone from the staff who can log in. */
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  active: boolean;
+  /** Hasn't chosen a password yet. */
+  pending: boolean;
+}
+
+export type UserInput = Pick<User, "name" | "email" | "role" | "active">;
+
+/** token: goes into the one-time link for choosing a password, see passwordLink. */
+export interface UserLink {
+  user: User;
+  token: string;
+}
+
+/** After #, so that the token isn't sent to any server or written to its logs when the link is opened. */
+export const passwordLink = (token: string) => `${window.location.origin}/set-password#${token}`;
+
 /** Error carrying the HTTP status and Spring's ProblemDetail fields. */
 export class ApiError extends Error {
   constructor(
@@ -141,15 +165,39 @@ export class ApiError extends Error {
   }
 }
 
+let onLoggedOut = () => {};
+
+/** Called when the server says that nobody is logged in, for example because the session expired. */
+export const setOnLoggedOut = (callback: () => void) => {
+  onLoggedOut = callback;
+};
+
+const readCsrfToken = () => document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
+
+/** The server only accepts changes that repeat its cookie in a header, which other sites can't do. */
+async function send(path: string, init: RequestInit): Promise<Response> {
+  if (!init.method) return fetch(path, init);
+  if (!readCsrfToken()) await fetch("/api/auth/csrf", { cache: "no-store" });
+  const attempt = async () => {
+    const token = readCsrfToken() ?? "";
+    const res = await fetch(path, { ...init, headers: { ...init.headers, "X-XSRF-TOKEN": token } });
+    return { res, token };
+  };
+  const { res, token } = await attempt();
+  // Another response may replace the cookie just before this is sent. The server then refuses it unprocessed.
+  return res.status === 403 && readCsrfToken() !== token ? (await attempt()).res : res;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // The server writes its error messages in this language.
   const language = document.documentElement.lang;
-  const res = await fetch(`/api${path}`, {
+  const res = await send(`/api${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", "Accept-Language": language, ...init?.headers },
+    headers: { "Content-Type": "application/json", "Accept-Language": language },
     cache: "no-store",
   });
   if (!res.ok) {
+    if (res.status === 401) onLoggedOut();
     let message = MESSAGES[language === "en" ? "en" : "sr"].errors.request(res.status);
     let errors: Record<string, string> = {};
     try {
@@ -173,6 +221,23 @@ const withSortedClients = (a: Appointment): Appointment => ({ ...a, clients: byN
 const json = (body: unknown) => JSON.stringify(body);
 
 export const api = {
+  auth: {
+    me: () => request<User>("/auth/me"),
+    login: (email: string, password: string) =>
+      request<User>("/auth/login", { method: "POST", body: json({ email, password }) }),
+    logout: () => request<void>("/auth/logout", { method: "POST" }),
+    linkOwner: (token: string) =>
+      request<Pick<User, "name" | "email">>("/auth/link", { method: "POST", body: json({ token }) }),
+    setPassword: (token: string, password: string) =>
+      request<void>("/auth/password", { method: "POST", body: json({ token, password }) }),
+  },
+  users: {
+    list: () => request<User[]>("/users").then((list) => list.sort((a, b) => a.name.localeCompare(b.name))),
+    create: (u: UserInput) => request<UserLink>("/users", { method: "POST", body: json(u) }),
+    update: (id: number, u: UserInput) => request<User>(`/users/${id}`, { method: "PUT", body: json(u) }),
+    createLink: (id: number) => request<UserLink>(`/users/${id}/link`, { method: "POST" }),
+    remove: (id: number) => request<void>(`/users/${id}`, { method: "DELETE" }),
+  },
   clients: {
     list: (q?: string, activeOnly = false) => {
       const p = new URLSearchParams();

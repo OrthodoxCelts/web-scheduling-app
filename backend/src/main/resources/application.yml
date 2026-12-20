@@ -1,5 +1,12 @@
 server:
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: 12h # without any request
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:false} # set to true when the app is served over HTTPS
 
 spring:
   application:
@@ -18,6 +25,9 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  session:
+    jdbc:
+      initialize-schema: never # Flyway creates the tables
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -27,6 +37,10 @@ spring:
 app:
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
+  # The first administrator, created on startup while there is no active one.
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
 
 management:
   endpoints:
