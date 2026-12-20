@@ -9,6 +9,7 @@ import com.scheduler.common.NotFoundException;
 import com.scheduler.doctor.Doctor;
 import com.scheduler.doctor.DoctorService;
 import com.scheduler.doctor.StaffRole;
+import com.scheduler.trainingtype.TrainingTypeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -27,20 +28,21 @@ public class AppointmentService {
 
     /** Most people in physical therapy at the same time, across all overlapping sessions. */
     static final int MAX_THERAPY = 4;
-    static final int MAX_INDIVIDUAL_TRAINING = 4;
-    static final int MIN_GROUP_TRAINING = 3;
+    static final int MAX_INDIVIDUAL_TRAINING = 2;
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final AppointmentRepository repository;
     private final ClientService clientService;
     private final DoctorService doctorService;
+    private final TrainingTypeService trainingTypeService;
 
     public AppointmentService(AppointmentRepository repository, ClientService clientService,
-                              DoctorService doctorService) {
+                              DoctorService doctorService, TrainingTypeService trainingTypeService) {
         this.repository = repository;
         this.clientService = clientService;
         this.doctorService = doctorService;
+        this.trainingTypeService = trainingTypeService;
     }
 
     @Transactional(readOnly = true)
@@ -66,7 +68,9 @@ public class AppointmentService {
     public Appointment update(Long id, AppointmentRequest req) {
         validate(req);
         Appointment a = get(id);
+        OffsetDateTime oldEnd = a.getEndTime();
         apply(a, req);
+        reopenIfMovedToFuture(a, oldEnd);
         checkSchedule(a, req.allowOverlap());
         return a;
     }
@@ -74,10 +78,20 @@ public class AppointmentService {
     public Appointment reschedule(Long id, RescheduleRequest req) {
         validateTimes(req.start(), req.end());
         Appointment a = get(id);
+        OffsetDateTime oldEnd = a.getEndTime();
         a.setStartTime(req.start());
         a.setEndTime(req.end());
+        reopenIfMovedToFuture(a, oldEnd);
         checkSchedule(a, req.allowOverlap());
         return a;
+    }
+
+    /** A completed appointment moved to a future time still has to take place. */
+    private static void reopenIfMovedToFuture(Appointment a, OffsetDateTime oldEnd) {
+        boolean moved = !a.getEndTime().isEqual(oldEnd);
+        if (moved && a.getStatus() == AppointmentStatus.COMPLETED && a.getEndTime().isAfter(OffsetDateTime.now())) {
+            a.setStatus(AppointmentStatus.SCHEDULED);
+        }
     }
 
     public void delete(Long id) {
@@ -95,13 +109,10 @@ public class AppointmentService {
                     "Physical therapy can have at most " + MAX_THERAPY + " people at the same time");
             case TRAINING -> {
                 require(req.trainingFormat() != null, "Choose individual or group training");
-                require(req.trainingType() != null, "Choose a training type");
+                require(req.trainingTypeId() != null, "Choose a training type");
                 if (req.trainingFormat() == TrainingFormat.INDIVIDUAL) {
                     require(people <= MAX_INDIVIDUAL_TRAINING, "Individual training can have at most "
                             + MAX_INDIVIDUAL_TRAINING + " people. Use group training for more");
-                } else {
-                    require(people >= MIN_GROUP_TRAINING,
-                            "Group training needs at least " + MIN_GROUP_TRAINING + " people");
                 }
             }
             case DOCTOR_VISIT -> {
@@ -134,7 +145,7 @@ public class AppointmentService {
         a.setDoctor(leader);
         a.setKind(req.kind());
         a.setTrainingFormat(training ? req.trainingFormat() : null);
-        a.setTrainingType(training ? req.trainingType() : null);
+        a.setTrainingType(training ? trainingTypeService.get(req.trainingTypeId()) : null);
         String title = StringUtils.hasText(req.title()) ? req.title().trim() : null;
         a.setTitle(title == null || title.equals(oldDefaultTitle) ? defaultTitle(a) : title);
         a.setStartTime(req.start());
@@ -212,11 +223,7 @@ public class AppointmentService {
         return switch (a.getKind()) {
             case THERAPY -> "Physical therapy";
             case DOCTOR_VISIT -> "Doctor's appointment";
-            case TRAINING -> {
-                String s = a.getTrainingType().name().toLowerCase();
-                yield Character.toUpperCase(s.charAt(0)) + s.substring(1)
-                        + (a.getTrainingFormat() == TrainingFormat.GROUP ? " group session" : " session");
-            }
+            case TRAINING -> a.getTrainingType().sessionTitle(a.getTrainingFormat());
         };
     }
 }

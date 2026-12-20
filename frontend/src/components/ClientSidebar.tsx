@@ -18,19 +18,20 @@ import SearchIcon from "@mui/icons-material/Search";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import {
-  APPOINTMENT_KINDS, AppointmentKind, Client, KIND_INFO, TRAINING_TYPES, TrainingFormat, TrainingType, label,
+  APPOINTMENT_KINDS, AppointmentKind, Client, KIND_INFO, TrainingFormat, TrainingType,
 } from "@/lib/api";
 
 export interface DropSettings {
   duration: number;
   kind: AppointmentKind;
   trainingFormat: TrainingFormat;
-  trainingType: TrainingType;
+  trainingTypeId: number | null;
   quickDrop: boolean; // true: create immediately on drop; false: open the dialog pre-filled
 }
 
 interface Props {
   clients: Client[];
+  trainingTypes: TrainingType[];
   settings: DropSettings;
   onSettingsChange: (s: DropSettings) => void;
   onAddClient: () => void;
@@ -40,7 +41,7 @@ interface Props {
  * Lists active clients as draggable cards. Dropping one on the calendar
  * picks the client; the drop position picks the day and time.
  */
-export default function ClientSidebar({ clients, settings, onSettingsChange, onAddClient }: Props) {
+export default function ClientSidebar({ clients, trainingTypes, settings, onSettingsChange, onAddClient }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -117,9 +118,9 @@ export default function ClientSidebar({ clients, settings, onSettingsChange, onA
             <MenuItem value="INDIVIDUAL">Individual</MenuItem>
             <MenuItem value="GROUP">Group</MenuItem>
           </TextField>
-          <TextField select size="small" label="Type" fullWidth value={settings.trainingType}
-            onChange={(e) => onSettingsChange({ ...settings, trainingType: e.target.value as TrainingType })}>
-            {TRAINING_TYPES.map((t) => <MenuItem key={t} value={t}>{label(t)}</MenuItem>)}
+          <TextField select size="small" label="Type" fullWidth value={settings.trainingTypeId ?? ""}
+            onChange={(e) => onSettingsChange({ ...settings, trainingTypeId: Number(e.target.value) })}>
+            {trainingTypes.filter((t) => t.active).map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
           </TextField>
         </Stack>
       )}
@@ -127,7 +128,7 @@ export default function ClientSidebar({ clients, settings, onSettingsChange, onA
         onChange={(e) => onSettingsChange({ ...settings, duration: Number(e.target.value) })}>
         {[30, 45, 60, 75, 90, 120].map((d) => <MenuItem key={d} value={d}>{d} min</MenuItem>)}
       </TextField>
-      <Tooltip title="Off: a pre-filled form opens so you can review details before saving. Group trainings and doctor's appointments always open the form, because they need more people or a doctor.">
+      <Tooltip title="Off: a pre-filled form opens so you can review details before saving. Doctor's appointments always open the form, because they need a doctor.">
         <FormControlLabel
           control={<Switch checked={settings.quickDrop}
             onChange={(e) => onSettingsChange({ ...settings, quickDrop: e.target.checked })} />}

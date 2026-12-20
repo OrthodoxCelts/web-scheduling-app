@@ -20,7 +20,7 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { TimePicker } from "@mui/x-date-pickers/TimePicker";
 import {
   APPOINTMENT_KINDS, APPOINTMENT_STATUSES, ApiError, Appointment, AppointmentKind, AppointmentStatus, Client, Doctor,
-  KIND_INFO, ROLE_LABEL, TRAINING_TYPES, TrainingFormat, TrainingType, USUAL_THERAPY_PEOPLE, api, defaultTitle, label, partyLimits,
+  KIND_INFO, ROLE_LABEL, STATUS_LABEL, TrainingFormat, TrainingType, USUAL_THERAPY_PEOPLE, api, defaultTitle, maxPeople,
 } from "@/lib/api";
 import type { DropSettings } from "@/components/ClientSidebar";
 
@@ -36,6 +36,7 @@ interface Props {
   draft: AppointmentDraft;
   clients: Client[];
   doctors: Doctor[];
+  trainingTypes: TrainingType[];
   defaults: DropSettings;
   onClose: () => void;
   /** another: the form stays open to schedule a parallel appointment. */
@@ -51,12 +52,12 @@ const roundToNextHalfHour = (d: Dayjs) => {
 };
 
 export default function AppointmentDialog(p: Props) {
-  const { open, draft, clients, doctors, defaults } = p;
+  const { open, draft, clients, doctors, trainingTypes, defaults } = p;
   const editing = draft.appointment;
 
   const [kind, setKind] = useState<AppointmentKind>(defaults.kind);
   const [format, setFormat] = useState<TrainingFormat>(defaults.trainingFormat);
-  const [type, setType] = useState<TrainingType>(defaults.trainingType);
+  const [typeId, setTypeId] = useState<number | null>(defaults.trainingTypeId);
   const [people, setPeople] = useState<Client[]>([]);
   const [unnamed, setUnnamed] = useState(0);
   const [doctor, setDoctor] = useState<Doctor | null>(null);
@@ -80,12 +81,12 @@ export default function AppointmentDialog(p: Props) {
     const ids = w ? w.clients.map((c) => c.id) : [draft.clientId];
     setKind(w?.kind ?? defaults.kind);
     setFormat(w?.trainingFormat ?? defaults.trainingFormat);
-    setType(w?.trainingType ?? defaults.trainingType);
+    setTypeId(w?.trainingType?.id ?? defaults.trainingTypeId);
     setPeople(clients.filter((c) => ids.includes(c.id)));
     setUnnamed(w?.unnamedPeople ?? 0);
     setDoctor(doctors.find((d) => d.id === w?.doctor?.id) ?? null);
     // A generated title is left blank so it follows the kind and type.
-    setTitle(w && w.title !== defaultTitle(w.kind, w.trainingFormat, w.trainingType) ? w.title : "");
+    setTitle(w && w.title !== defaultTitle(w.kind, w.trainingFormat, w.trainingType?.name) ? w.title : "");
     setDate(start);
     setTime(start);
     setDuration(end ? end.diff(start, "minute") : defaults.duration);
@@ -97,7 +98,9 @@ export default function AppointmentDialog(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, draft]);
 
-  // Inactive clients and doctors are hidden unless they're already on this appointment.
+  const type = trainingTypes.find((t) => t.id === typeId);
+
+  // Inactive clients, doctors and training types are hidden unless they're already on this appointment.
   const options = useMemo(
     () => clients.filter((c) => c.active || people.some((x) => x.id === c.id)),
     [clients, people],
@@ -116,20 +119,20 @@ export default function AppointmentDialog(p: Props) {
     ? date.hour(time.hour()).minute(time.minute()).second(0).millisecond(0)
     : null;
   const end = start?.add(duration, "minute");
-  const { min, max } = partyLimits(kind, format);
+  const max = maxPeople(kind, format);
   const doctorsOnly = kind === "DOCTOR_VISIT";
   // Without a named client, the leader is the only way to tell whose appointment it is.
   const leaderRequired = doctorsOnly || people.length === 0;
   const count = people.length + unnamed;
-  const partyOk = count >= min && count <= max;
+  const partyOk = count > 0 && count <= max;
   const partyHelp =
     count > max ? `At most ${max} ${max === 1 ? "person" : "people"}. Remove ${count - max}.`
     : count === 0 ? "Pick clients, or enter how many people are coming if you don't have their names"
-    : min > 1 ? `${count} people, at least ${min} needed`
+    : max === Infinity ? `${count} ${count === 1 ? "person" : "people"}`
     : kind === "THERAPY" && count > USUAL_THERAPY_PEOPLE
       ? `${count} of ${max} places. More than the usual ${USUAL_THERAPY_PEOPLE} at the same time.`
     : max > 1 ? `${count} of ${max} places` : " ";
-  const valid = partyOk && (!leaderRequired || !!doctor) && !!start && start.isValid() && duration > 0;
+  const valid = partyOk && (kind !== "TRAINING" || !!type) && (!leaderRequired || !!doctor) && !!start && start.isValid() && duration > 0;
 
   const save = async (allowOverlap: boolean, another: boolean) => {
     if (!valid || !start || !end) return;
@@ -141,7 +144,7 @@ export default function AppointmentDialog(p: Props) {
       clientIds: people.map((c) => c.id),
       unnamedPeople: unnamed,
       doctorId: doctor?.id,
-      ...(kind === "TRAINING" && { trainingFormat: format, trainingType: type }),
+      ...(kind === "TRAINING" && { trainingFormat: format, trainingTypeId: type?.id }),
       title: title.trim() || undefined,
       start: start.format(),
       end: end.format(),
@@ -209,12 +212,14 @@ export default function AppointmentDialog(p: Props) {
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
               <TextField select label="Format" fullWidth value={format}
                 onChange={(e) => setFormat(e.target.value as TrainingFormat)}>
-                <MenuItem value="INDIVIDUAL">Individual (1–4 people)</MenuItem>
-                <MenuItem value="GROUP">Group (3 or more)</MenuItem>
+                <MenuItem value="INDIVIDUAL">Individual (1–2 people)</MenuItem>
+                <MenuItem value="GROUP">Group (any number)</MenuItem>
               </TextField>
-              <TextField select label="Training type" fullWidth value={type}
-                onChange={(e) => setType(e.target.value as TrainingType)}>
-                {TRAINING_TYPES.map((t) => <MenuItem key={t} value={t}>{label(t)}</MenuItem>)}
+              <TextField select label="Training type" required fullWidth value={type?.id ?? ""}
+                helperText={trainingTypes.length === 0 ? "Add one on the Training types page." : undefined}
+                onChange={(e) => setTypeId(Number(e.target.value))}>
+                {trainingTypes.filter((t) => t.active || t.id === typeId)
+                  .map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
               </TextField>
             </Stack>
           )}
@@ -257,8 +262,9 @@ export default function AppointmentDialog(p: Props) {
             options={doctorOptions}
             value={doctor}
             onChange={(_, v) => setDoctor(v)}
-            groupBy={(d) => `${ROLE_LABEL[d.role]}s${d.external ? ", external" : ""}`}
-            getOptionLabel={(d) => `${d.fullName}${d.specialty ? `, ${d.specialty}` : ""}`}
+            getOptionLabel={(d) =>
+              [d.fullName, `${d.external ? "external " : ""}${ROLE_LABEL[d.role].toLowerCase()}`, d.specialty]
+                .filter(Boolean).join(", ")}
             getOptionKey={(d) => d.id}
             isOptionEqualToValue={(a, b) => a.id === b.id}
             noOptionsText="Nobody to choose. Add them on the Doctors & trainers page."
@@ -272,7 +278,7 @@ export default function AppointmentDialog(p: Props) {
           />
 
           <TextField label="Title (optional)" value={title}
-            placeholder={defaultTitle(kind, format, type)} onChange={(e) => setTitle(e.target.value)} />
+            placeholder={defaultTitle(kind, format, type?.name)} onChange={(e) => setTitle(e.target.value)} />
 
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <DatePicker label="Day" value={date} onChange={setDate}
@@ -293,8 +299,9 @@ export default function AppointmentDialog(p: Props) {
 
           {editing && (
             <TextField select label="Status" value={status}
+              helperText="Changes to Done by itself when the appointment ends"
               onChange={(e) => setStatus(e.target.value as AppointmentStatus)}>
-              {APPOINTMENT_STATUSES.map((s) => <MenuItem key={s} value={s}>{label(s)}</MenuItem>)}
+              {APPOINTMENT_STATUSES.map((s) => <MenuItem key={s} value={s}>{STATUS_LABEL[s]}</MenuItem>)}
             </TextField>
           )}
         </Stack>

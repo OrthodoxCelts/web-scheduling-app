@@ -9,12 +9,14 @@ import Box from "@mui/material/Box";
 import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
+import CategoryIcon from "@mui/icons-material/Category";
 import PeopleIcon from "@mui/icons-material/People";
 
 const links = [
   { href: "/", label: "Calendar", icon: <CalendarMonthIcon /> },
   { href: "/clients", label: "Clients", icon: <PeopleIcon /> },
   { href: "/doctors", label: "Doctors & trainers", icon: <MedicalServicesIcon /> },
+  { href: "/training-types", label: "Training types", icon: <CategoryIcon /> },
 ];
 
 export default function NavBar() {

@@ -9,7 +9,8 @@ import type {
 } from "@fullcalendar/core";
 import type { EventResizeDoneArg } from "@fullcalendar/interaction";
 import Box from "@mui/material/Box";
-import { Appointment, AppointmentKind, ColorBy, ROLE_LABEL, api, appointmentColor, clientNames, textOn } from "@/lib/api";
+import { Appointment, AppointmentKind, ColorBy, KIND_INFO, ROLE_LABEL, STATUS_LABEL, api, appointmentColor, clientNames, textOn } from "@/lib/api";
+import KindIcon from "@/components/KindIcon";
 
 interface Props {
   /** Only these kinds are shown. */
@@ -31,17 +32,24 @@ function renderEvent(arg: EventContentArg) {
   const doctor = a.doctor && `${a.doctor.fullName}${a.doctor.external ? " (external)" : ""}`;
   const led = doctor && `${ROLE_LABEL[a.doctor!.role]}: ${doctor}`;
   const tooltip = [
-    `${arg.timeText} ${a.title}`, clientNames(a, Infinity), led, a.location,
+    `${arg.timeText} ${a.title}`, clientNames(a, Infinity), led, a.location, `Status: ${STATUS_LABEL[a.status]}`,
   ].filter(Boolean).join("\n");
   return (
     <Box title={tooltip} sx={{ overflow: "hidden", px: 0.5, lineHeight: 1.25, fontSize: 12, width: "100%", height: "100%" }}>
+      {/* White badge, so the icon is readable on every calendar color. */}
+      <Box component="span" sx={{
+        display: "inline-flex", p: "2px", mr: 0.5, borderRadius: "50%", bgcolor: "#fff", verticalAlign: "middle",
+      }}>
+        <KindIcon kind={a.kind} titleAccess={KIND_INFO[a.kind].label}
+          sx={{ fontSize: 12, color: KIND_INFO[a.kind].color }} />
+      </Box>
       <Box component="span" sx={{ display: "inline-flex", gap: "2px", mr: 0.5 }}>
         {a.clients.slice(0, 4).map((c) => (
           <Box key={c.id} component="span"
             sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: c.color, border: "1px solid #fff" }} />
         ))}
       </Box>
-      <b>{arg.timeText}</b> {clientNames(a)}
+      <b>{a.status === "COMPLETED" && "✓ "}{arg.timeText}</b> {clientNames(a)}
       {arg.view.type !== "dayGridMonth" && (
         <>
           <Box sx={{ opacity: 0.9 }}>{a.title}</Box>

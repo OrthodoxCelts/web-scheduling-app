@@ -1,42 +1,38 @@
 export type AppointmentKind = "THERAPY" | "TRAINING" | "DOCTOR_VISIT";
 export type TrainingFormat = "INDIVIDUAL" | "GROUP";
-export type TrainingType =
-  | "STRENGTH" | "CARDIO" | "HIIT" | "MOBILITY" | "YOGA"
-  | "PILATES" | "CROSSFIT" | "ASSESSMENT" | "OTHER";
 
 export type AppointmentStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
 
 export const APPOINTMENT_KINDS: AppointmentKind[] = ["THERAPY", "TRAINING", "DOCTOR_VISIT"];
 
-export const KIND_INFO: Record<AppointmentKind, { label: string }> = {
-  THERAPY: { label: "Physical therapy" },
-  TRAINING: { label: "Training" },
-  DOCTOR_VISIT: { label: "Doctor's appointment" },
+/** color: for the filter and the icon. The appointment itself takes a person's color, see appointmentColor. */
+export const KIND_INFO: Record<AppointmentKind, { label: string; color: string }> = {
+  THERAPY: { label: "Physical therapy", color: "#00796b" },
+  TRAINING: { label: "Training", color: "#c2410c" },
+  DOCTOR_VISIT: { label: "Doctor's appointment", color: "#6a1b9a" },
 };
-
-export const TRAINING_TYPES: TrainingType[] = [
-  "STRENGTH", "CARDIO", "HIIT", "MOBILITY", "YOGA", "PILATES", "CROSSFIT", "ASSESSMENT", "OTHER",
-];
 
 export const APPOINTMENT_STATUSES: AppointmentStatus[] = ["SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW"];
 
-/** How many people fit in one appointment. Mirrors the limits enforced by AppointmentService. */
-export const partyLimits = (kind: AppointmentKind, format: TrainingFormat): { min: number; max: number } => {
-  if (kind === "DOCTOR_VISIT") return { min: 1, max: 1 };
-  if (kind === "TRAINING" && format === "GROUP") return { min: 3, max: Infinity };
-  return { min: 1, max: 4 };
+export const STATUS_LABEL: Record<AppointmentStatus, string> = {
+  SCHEDULED: "Scheduled", COMPLETED: "Done", CANCELLED: "Cancelled", NO_SHOW: "No show",
+};
+
+/** Most people in one appointment. Mirrors the limits enforced by AppointmentService. */
+export const maxPeople = (kind: AppointmentKind, format: TrainingFormat) => {
+  if (kind === "DOCTOR_VISIT") return 1;
+  if (kind === "TRAINING" && format === "GROUP") return Infinity;
+  if (kind === "TRAINING") return 2;
+  return 4;
 };
 
 /** Therapy is usually for up to this many people; more is allowed but worth a second look. */
 export const USUAL_THERAPY_PEOPLE = 2;
 
-export const label = (s: string) =>
-  s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
-
 /** Title the server generates when none is given. */
-export const defaultTitle = (kind: AppointmentKind, format: TrainingFormat | null, type: TrainingType | null) =>
+export const defaultTitle = (kind: AppointmentKind, format: TrainingFormat | null, typeName?: string) =>
   kind === "TRAINING"
-    ? `${label(type ?? "OTHER")}${format === "GROUP" ? " group" : ""} session`
+    ? `${typeName ?? "Training"}${format === "GROUP" ? " group" : ""} session`
     : KIND_INFO[kind].label;
 
 export interface Client {
@@ -83,6 +79,15 @@ export type DoctorInput = Pick<Doctor, "firstName" | "lastName" | "role" | "colo
   phone?: string | null;
 };
 
+export interface TrainingType {
+  id: number;
+  name: string;
+  description: string | null;
+  active: boolean;
+}
+
+export type TrainingTypeInput = Pick<TrainingType, "name" | "active"> & { description?: string | null };
+
 export interface Appointment {
   id: number;
   kind: AppointmentKind;
@@ -91,7 +96,7 @@ export interface Appointment {
   unnamedPeople: number;
   doctor: Pick<Doctor, "id" | "fullName" | "role" | "color" | "external"> | null;
   trainingFormat: TrainingFormat | null;
-  trainingType: TrainingType | null;
+  trainingType: Pick<TrainingType, "id" | "name"> | null;
   title: string;
   start: string;
   end: string;
@@ -106,7 +111,7 @@ export interface AppointmentInput {
   unnamedPeople?: number;
   doctorId?: number;
   trainingFormat?: TrainingFormat;
-  trainingType?: TrainingType;
+  trainingTypeId?: number;
   title?: string;
   start: string; // ISO-8601 with offset
   end: string;
@@ -177,6 +182,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
+/** Alphabetical by the name as displayed (first name, then last name). */
+const byName = <T extends { fullName: string }>(people: T[]) =>
+  [...people].sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+const withSortedClients = (a: Appointment): Appointment => ({ ...a, clients: byName(a.clients) });
+
 const json = (body: unknown) => JSON.stringify(body);
 
 export const api = {
@@ -185,7 +196,7 @@ export const api = {
       const p = new URLSearchParams();
       if (q) p.set("q", q);
       if (activeOnly) p.set("activeOnly", "true");
-      return request<Client[]>(`/clients?${p}`);
+      return request<Client[]>(`/clients?${p}`).then(byName);
     },
     create: (c: ClientInput) => request<Client>("/clients", { method: "POST", body: json(c) }),
     update: (id: number, c: ClientInput) =>
@@ -193,21 +204,30 @@ export const api = {
     remove: (id: number) => request<void>(`/clients/${id}`, { method: "DELETE" }),
   },
   doctors: {
-    list: () => request<Doctor[]>("/doctors"),
+    list: () => request<Doctor[]>("/doctors").then(byName),
     create: (d: DoctorInput) => request<Doctor>("/doctors", { method: "POST", body: json(d) }),
     update: (id: number, d: DoctorInput) =>
       request<Doctor>(`/doctors/${id}`, { method: "PUT", body: json(d) }),
     remove: (id: number) => request<void>(`/doctors/${id}`, { method: "DELETE" }),
   },
+  trainingTypes: {
+    list: () =>
+      request<TrainingType[]>("/training-types").then((list) => list.sort((a, b) => a.name.localeCompare(b.name))),
+    create: (t: TrainingTypeInput) => request<TrainingType>("/training-types", { method: "POST", body: json(t) }),
+    update: (id: number, t: TrainingTypeInput) =>
+      request<TrainingType>(`/training-types/${id}`, { method: "PUT", body: json(t) }),
+    remove: (id: number) => request<void>(`/training-types/${id}`, { method: "DELETE" }),
+  },
   appointments: {
     list: (from: Date, to: Date, clientId?: number) => {
       const p = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
       if (clientId) p.set("clientId", String(clientId));
-      return request<Appointment[]>(`/appointments?${p}`);
+      return request<Appointment[]>(`/appointments?${p}`).then((list) => list.map(withSortedClients));
     },
-    create: (a: AppointmentInput) => request<Appointment>("/appointments", { method: "POST", body: json(a) }),
+    create: (a: AppointmentInput) =>
+      request<Appointment>("/appointments", { method: "POST", body: json(a) }).then(withSortedClients),
     update: (id: number, a: AppointmentInput) =>
-      request<Appointment>(`/appointments/${id}`, { method: "PUT", body: json(a) }),
+      request<Appointment>(`/appointments/${id}`, { method: "PUT", body: json(a) }).then(withSortedClients),
     reschedule: (id: number, start: string, end: string, allowOverlap = false) =>
       request<Appointment>(`/appointments/${id}/time`, {
         method: "PATCH",

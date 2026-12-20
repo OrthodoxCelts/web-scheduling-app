@@ -9,6 +9,8 @@ import com.scheduler.common.ConflictException;
 import com.scheduler.doctor.Doctor;
 import com.scheduler.doctor.DoctorService;
 import com.scheduler.doctor.StaffRole;
+import com.scheduler.trainingtype.TrainingType;
+import com.scheduler.trainingtype.TrainingTypeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -30,7 +32,10 @@ class AppointmentServiceTest {
     private final AppointmentRepository repo = mock(AppointmentRepository.class);
     private final ClientService clients = mock(ClientService.class);
     private final DoctorService doctors = mock(DoctorService.class);
-    private final AppointmentService service = new AppointmentService(repo, clients, doctors);
+    private final TrainingTypeService trainingTypes = mock(TrainingTypeService.class);
+    private final AppointmentService service = new AppointmentService(repo, clients, doctors, trainingTypes);
+
+    private static final Long HIIT = 3L;
 
     private final OffsetDateTime start = OffsetDateTime.parse("2026-12-14T09:00:00Z");
 
@@ -38,6 +43,9 @@ class AppointmentServiceTest {
     void setUp() {
         when(clients.get(anyLong())).thenAnswer(inv -> client(inv.getArgument(0)));
         when(doctors.get(anyLong())).thenAnswer(inv -> doctor(inv.getArgument(0)));
+        TrainingType hiit = new TrainingType();
+        hiit.setName("HIIT");
+        when(trainingTypes.get(HIIT)).thenReturn(hiit);
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -61,7 +69,7 @@ class AppointmentServiceTest {
     private AppointmentRequest request(AppointmentKind kind, TrainingFormat format, Long doctorId,
                                        long first, long last, boolean allowOverlap) {
         return new AppointmentRequest(kind, LongStream.rangeClosed(first, last).boxed().toList(), 0, doctorId,
-                format, kind == TRAINING ? TrainingType.HIIT : null, null, start, start.plusHours(1),
+                format, kind == TRAINING ? HIIT : null, null, start, start.plusHours(1),
                 null, null, null, allowOverlap);
     }
 
@@ -92,8 +100,8 @@ class AppointmentServiceTest {
     @Test
     void createsEachKindWithDefaultTitle() {
         assertThat(service.create(therapy(1, 2)).getTitle()).isEqualTo("Physical therapy");
-        assertThat(service.create(request(TRAINING, INDIVIDUAL, null, 1, 1, false)).getTitle()).isEqualTo("Hiit session");
-        assertThat(service.create(request(TRAINING, GROUP, null, 1, 3, false)).getTitle()).isEqualTo("Hiit group session");
+        assertThat(service.create(request(TRAINING, INDIVIDUAL, null, 1, 1, false)).getTitle()).isEqualTo("HIIT session");
+        assertThat(service.create(request(TRAINING, GROUP, null, 1, 3, false)).getTitle()).isEqualTo("HIIT group session");
         Appointment visit = service.create(request(DOCTOR_VISIT, null, 7L, 1, 1, false));
         assertThat(visit.getTitle()).isEqualTo("Doctor's appointment");
         assertThat(visit.getDoctor().getId()).isEqualTo(7L);
@@ -104,9 +112,9 @@ class AppointmentServiceTest {
     void enforcesHeadcountPerKind() {
         assertThatCode(() -> service.create(therapy(1, 4))).doesNotThrowAnyException();
         assertRejected(therapy(1, 5), "at most 4");
-        assertThatCode(() -> service.create(request(TRAINING, INDIVIDUAL, null, 1, 4, false))).doesNotThrowAnyException();
-        assertRejected(request(TRAINING, INDIVIDUAL, null, 1, 5, false), "at most 4");
-        assertRejected(request(TRAINING, GROUP, null, 1, 2, false), "at least 3");
+        assertThatCode(() -> service.create(request(TRAINING, INDIVIDUAL, null, 1, 2, false))).doesNotThrowAnyException();
+        assertRejected(request(TRAINING, INDIVIDUAL, null, 1, 3, false), "at most 2");
+        assertThatCode(() -> service.create(request(TRAINING, GROUP, null, 1, 1, false))).doesNotThrowAnyException();
         assertThatCode(() -> service.create(request(TRAINING, GROUP, null, 1, 20, false))).doesNotThrowAnyException();
         assertRejected(request(DOCTOR_VISIT, null, 7L, 1, 2, false), "one person");
     }
@@ -173,10 +181,19 @@ class AppointmentServiceTest {
     }
 
     @Test
+    void individualTrainingCanBecomeGroupWithOneClient() {
+        Appointment a = service.create(request(TRAINING, INDIVIDUAL, 7L, 1, 1, false));
+        when(repo.findById(5L)).thenReturn(Optional.of(a));
+        service.update(5L, request(TRAINING, GROUP, 7L, 1, 1, false));
+        assertThat(a.getTrainingFormat()).isEqualTo(GROUP);
+        assertThat(a.getClients()).hasSize(1);
+    }
+
+    @Test
     void generatedTitleFollowsKindOnUpdate() {
         Appointment a = service.create(request(TRAINING, INDIVIDUAL, null, 1, 1, false));
         when(repo.findById(5L)).thenReturn(Optional.of(a));
-        var req = new AppointmentRequest(THERAPY, List.of(1L), 0, null, null, null, "Hiit session",
+        var req = new AppointmentRequest(THERAPY, List.of(1L), 0, null, null, null, "HIIT session",
                 start, start.plusHours(1), null, null, null, false);
         assertThat(service.update(5L, req).getTitle()).isEqualTo("Physical therapy");
         assertThat(a.getTrainingFormat()).isNull();
@@ -185,27 +202,28 @@ class AppointmentServiceTest {
     /** Request without named clients, 09:00-10:00. */
     private AppointmentRequest unnamed(AppointmentKind kind, TrainingFormat format, Long doctorId, int people) {
         return new AppointmentRequest(kind, List.of(), people, doctorId, format,
-                kind == TRAINING ? TrainingType.HIIT : null, null, start, start.plusHours(1),
+                kind == TRAINING ? HIIT : null, null, start, start.plusHours(1),
                 null, null, null, false);
     }
 
     @Test
     void leadersRunIndividualTrainingsInParallel() {
-        booked(existing(TRAINING, 7L, 0, 60, 11, 12, 13, 14), existing(TRAINING, 8L, 0, 60, 15, 16, 17),
-                existing(TRAINING, 9L, 0, 60, 18, 19, 20, 21));
-        assertThatCode(() -> service.create(request(TRAINING, INDIVIDUAL, 10L, 1, 4, false))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> service.create(request(TRAINING, INDIVIDUAL, 9L, 1, 4, false)))
+        booked(existing(TRAINING, 7L, 0, 60, 11, 12), existing(TRAINING, 8L, 0, 60, 13),
+                existing(TRAINING, 9L, 0, 60, 14, 15));
+        assertThatCode(() -> service.create(request(TRAINING, INDIVIDUAL, 10L, 1, 2, false))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.create(request(TRAINING, INDIVIDUAL, 9L, 1, 2, false)))
                 .isInstanceOf(ConflictException.class).hasMessageContaining("Doctor No9");
     }
 
     @Test
     void bookingWithoutNamedClientsNeedsHeadcountAndLeader() {
-        Appointment a = service.create(unnamed(TRAINING, INDIVIDUAL, 7L, 4));
+        Appointment a = service.create(unnamed(TRAINING, INDIVIDUAL, 7L, 2));
         assertThat(a.getClients()).isEmpty();
-        assertThat(a.getHeadcount()).isEqualTo(4);
+        assertThat(a.getHeadcount()).isEqualTo(2);
         assertRejected(unnamed(TRAINING, INDIVIDUAL, 7L, 0), "how many people");
-        assertRejected(unnamed(TRAINING, INDIVIDUAL, 7L, 5), "at most 4");
-        assertRejected(unnamed(TRAINING, GROUP, 7L, 2), "at least 3");
+        assertRejected(unnamed(TRAINING, INDIVIDUAL, 7L, 3), "at most 2");
+        assertThatCode(() -> service.create(unnamed(TRAINING, GROUP, 7L, 1))).doesNotThrowAnyException();
+        assertRejected(unnamed(TRAINING, GROUP, 7L, 0), "how many people");
         assertRejected(unnamed(TRAINING, INDIVIDUAL, null, 2), "Choose the doctor or trainer");
     }
 
@@ -225,6 +243,55 @@ class AppointmentServiceTest {
         when(doctors.get(7L)).thenReturn(trainer);
         assertRejected(request(DOCTOR_VISIT, null, 7L, 1, 1, false), "not a trainer");
         assertThatCode(() -> service.create(request(TRAINING, INDIVIDUAL, 7L, 1, 1, false))).doesNotThrowAnyException();
+    }
+
+    /** An appointment with id 5 that ended an hour ago. */
+    private Appointment ended(AppointmentStatus status) {
+        Appointment a = existing(THERAPY, 7L, 0, 60, 1);
+        a.setStartTime(OffsetDateTime.now().minusHours(2));
+        a.setEndTime(OffsetDateTime.now().minusHours(1));
+        a.setStatus(status);
+        when(repo.findById(5L)).thenReturn(Optional.of(a));
+        return a;
+    }
+
+    private static RescheduleRequest inDays(int days) {
+        OffsetDateTime t = OffsetDateTime.now().plusDays(days);
+        return new RescheduleRequest(t, t.plusHours(1), false);
+    }
+
+    @Test
+    void scheduledAppointmentsAreCompletedOnceTheyEnd() {
+        Appointment a = ended(AppointmentStatus.SCHEDULED);
+        assertThat(a.getCurrentStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+        a.setEndTime(OffsetDateTime.now().plusMinutes(10)); // still going on
+        assertThat(a.getCurrentStatus()).isEqualTo(AppointmentStatus.SCHEDULED);
+        assertThat(ended(AppointmentStatus.CANCELLED).getCurrentStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+        assertThat(ended(AppointmentStatus.NO_SHOW).getCurrentStatus()).isEqualTo(AppointmentStatus.NO_SHOW);
+    }
+
+    @Test
+    void movingCompletedAppointmentToTheFutureReopensIt() {
+        for (AppointmentStatus s : List.of(AppointmentStatus.SCHEDULED, AppointmentStatus.COMPLETED)) {
+            ended(s);
+            assertThat(service.reschedule(5L, inDays(1)).getCurrentStatus()).isEqualTo(AppointmentStatus.SCHEDULED);
+            ended(s);
+            assertThat(service.reschedule(5L, inDays(-3)).getCurrentStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+        }
+        ended(AppointmentStatus.CANCELLED);
+        assertThat(service.reschedule(5L, inDays(1)).getCurrentStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+    }
+
+    @Test
+    void editingTheTimeReopensButMarkingDoneEarlyIsKept() {
+        Appointment a = ended(AppointmentStatus.COMPLETED);
+        OffsetDateTime t = OffsetDateTime.now().plusDays(1);
+        var req = new AppointmentRequest(THERAPY, List.of(1L), 0, 7L, null, null, null,
+                t, t.plusHours(1), null, null, AppointmentStatus.COMPLETED, false);
+        assertThat(service.update(5L, req).getCurrentStatus()).isEqualTo(AppointmentStatus.SCHEDULED);
+        // Same time, so the user is marking it as done before it ends.
+        assertThat(service.update(5L, req).getCurrentStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+        assertThat(a.getEndTime()).isEqualTo(t.plusHours(1));
     }
 
     @Test

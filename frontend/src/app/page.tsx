@@ -15,11 +15,12 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import AddIcon from "@mui/icons-material/Add";
 import {
-  APPOINTMENT_KINDS, ApiError, Appointment, AppointmentKind, Client, ColorBy, Doctor, KIND_INFO, api, clientNames, partyLimits,
+  APPOINTMENT_KINDS, ApiError, Appointment, AppointmentKind, Client, ColorBy, Doctor, KIND_INFO, TrainingType, api, clientNames,
 } from "@/lib/api";
 import SchedulerCalendar from "@/components/SchedulerCalendar";
 import ClientSidebar, { DropSettings } from "@/components/ClientSidebar";
 import AppointmentDialog, { AppointmentDraft } from "@/components/AppointmentDialog";
+import KindIcon from "@/components/KindIcon";
 import ClientDialog from "@/components/ClientDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useNotify } from "@/components/Notifier";
@@ -29,6 +30,9 @@ const DEFAULT_HOUR = 9;
 
 /** One calendar row. A selection this short counts as a click, not a chosen length. */
 const SLOT_MINUTES = 30;
+
+/** Appointments turn to Done as time passes, so an open calendar is refreshed this often. */
+const REFRESH_MS = 60_000;
 
 const COLOR_BY_KEY = "calendar-color-by";
 
@@ -43,9 +47,10 @@ export default function CalendarPage() {
   const calendarRef = useRef<FullCalendar>(null);
   const [clients, setClients] = useState<Client[]>([]);
   const [settings, setSettings] = useState<DropSettings>({
-    duration: 60, kind: "THERAPY", trainingFormat: "INDIVIDUAL", trainingType: "STRENGTH", quickDrop: false,
+    duration: 60, kind: "THERAPY", trainingFormat: "INDIVIDUAL", trainingTypeId: null, quickDrop: false,
   });
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [trainingTypes, setTrainingTypes] = useState<TrainingType[]>([]);
   const [kinds, setKinds] = useState<AppointmentKind[]>(APPOINTMENT_KINDS);
   const [colorBy, setColorBy] = useState<ColorBy>("leader");
   const [draft, setDraft] = useState<AppointmentDraft>({});
@@ -66,8 +71,22 @@ export default function CalendarPage() {
   }, [notify]);
 
   useEffect(() => {
+    api.trainingTypes.list().then((types) => {
+      setTrainingTypes(types);
+      // Start with the active type that was created first.
+      const ids = types.filter((t) => t.active).map((t) => t.id);
+      if (ids.length > 0) setSettings((s) => ({ ...s, trainingTypeId: s.trainingTypeId ?? Math.min(...ids) }));
+    }).catch(() => notify("Could not load training types", "error"));
+  }, [notify]);
+
+  useEffect(() => {
     calendarRef.current?.getApi().refetchEvents();
   }, [kinds, colorBy]);
+
+  useEffect(() => {
+    const timer = setInterval(() => calendarRef.current?.getApi().refetchEvents(), REFRESH_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   // Read after mounting: the server can't know this browser's choice.
   useEffect(() => {
@@ -119,10 +138,9 @@ export default function CalendarPage() {
   const handleDropClient = (clientId: number, date: Date, allDay: boolean) => {
     const start = allDay ? dayjs(date).hour(DEFAULT_HOUR).minute(0) : dayjs(date);
     const end = start.add(settings.duration, "minute");
-    const { kind, trainingFormat, trainingType } = settings;
-    // One dropped client isn't enough for a group training, and a doctor's appointment needs a doctor.
-    const needsForm = kind === "DOCTOR_VISIT" || partyLimits(kind, trainingFormat).min > 1;
-    if (!settings.quickDrop || needsForm) {
+    const { kind, trainingFormat, trainingTypeId } = settings;
+    // A doctor's appointment needs a doctor, who is chosen in the form. So is a missing training type.
+    if (!settings.quickDrop || kind === "DOCTOR_VISIT" || (kind === "TRAINING" && !trainingTypeId)) {
       openDialog({ clientId, start, end });
       return;
     }
@@ -131,7 +149,7 @@ export default function CalendarPage() {
       (allowOverlap) =>
         api.appointments.create({
           kind, clientIds: [clientId], start: start.format(), end: end.format(), allowOverlap,
-          ...(kind === "TRAINING" && { trainingFormat, trainingType }),
+          ...(kind === "TRAINING" && { trainingFormat, trainingTypeId: trainingTypeId ?? undefined }),
         }),
       `Scheduled ${client?.fullName ?? "appointment"} on ${start.format("ddd D MMM, HH:mm")}`,
     );
@@ -160,7 +178,7 @@ export default function CalendarPage() {
   return (
     <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ height: { md: "calc(100vh - 96px)" } }}>
       <Box sx={{ width: { md: 280 }, flexShrink: 0 }}>
-        <ClientSidebar clients={clients} settings={settings} onSettingsChange={setSettings}
+        <ClientSidebar clients={clients} trainingTypes={trainingTypes} settings={settings} onSettingsChange={setSettings}
           onAddClient={() => setClientOpen(true)} />
       </Box>
 
@@ -168,11 +186,17 @@ export default function CalendarPage() {
         flex: 1, minWidth: 0, p: 2, minHeight: 600, display: "flex", flexDirection: "column", gap: 1.5,
       }}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+          <Typography variant="body2" color="text.secondary">Show appointments</Typography>
           {APPOINTMENT_KINDS.map((k) => {
             const on = kinds.includes(k);
             return (
               <Chip key={k} size="small" label={KIND_INFO[k].label} onClick={() => toggleKind(k)}
-                aria-pressed={on} color={on ? "primary" : "default"} variant={on ? "filled" : "outlined"} />
+                icon={<KindIcon kind={k} />} aria-pressed={on} variant={on ? "filled" : "outlined"}
+                sx={{
+                  color: on ? "#fff" : KIND_INFO[k].color, borderColor: KIND_INFO[k].color,
+                  "& .MuiChip-icon": { color: "inherit" },
+                  "&, &:hover, &.Mui-focusVisible": { bgcolor: on ? KIND_INFO[k].color : "transparent" },
+                }} />
             );
           })}
           <Box sx={{ flexGrow: 1 }} />
@@ -219,6 +243,7 @@ export default function CalendarPage() {
         draft={draft}
         clients={clients}
         doctors={doctors}
+        trainingTypes={trainingTypes}
         defaults={settings}
         onClose={() => setAppointmentOpen(false)}
         onSaved={(w, another) => {
