@@ -17,23 +17,26 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
 import CategoryIcon from "@mui/icons-material/Category";
 import PeopleIcon from "@mui/icons-material/People";
+import { useI18n } from "@/components/I18n";
+import LanguageSwitch from "@/components/LanguageSwitch";
 
 const links = [
-  { href: "/", label: "Calendar", icon: <CalendarMonthIcon /> },
-  { href: "/clients", label: "Clients", icon: <PeopleIcon /> },
-  { href: "/doctors", label: "Doctors & trainers", icon: <MedicalServicesIcon /> },
-  { href: "/training-types", label: "Training types", icon: <CategoryIcon /> },
-];
+  { href: "/", label: "calendar", icon: <CalendarMonthIcon /> },
+  { href: "/clients", label: "clients", icon: <PeopleIcon /> },
+  { href: "/doctors", label: "doctors", icon: <MedicalServicesIcon /> },
+  { href: "/training-types", label: "trainingTypes", icon: <CategoryIcon /> },
+] as const;
 
 export default function NavBar() {
+  const { t } = useI18n();
   const pathname = usePathname();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   return (
     <AppBar position="sticky" elevation={0}>
       <Toolbar>
-        <FitnessCenterIcon sx={{ mr: 1 }} />
-        <Typography variant="h6" noWrap sx={{ fontWeight: 600 }}>
-          Web scheduling app
+        <FitnessCenterIcon sx={{ mr: 1, display: { xs: "none", sm: "block" } }} />
+        <Typography variant="h6" noWrap sx={{ fontWeight: 600, fontSize: { xs: "1.05rem", sm: "1.25rem" } }}>
+          {t.appName}
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
         {links.map((l) => (
@@ -46,13 +49,18 @@ export default function NavBar() {
             sx={{
               display: { xs: "none", md: "inline-flex" },
               ml: 1,
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+              // Text only where the icons don't fit next to it.
+              "& .MuiButton-startIcon": { display: { md: "none", lg: "inherit" } },
               bgcolor: pathname === l.href ? "rgba(255,255,255,0.16)" : undefined,
             }}
           >
-            {l.label}
+            {t.nav[l.label]}
           </Button>
         ))}
-        <IconButton color="inherit" edge="end" aria-label="Menu" aria-haspopup="menu" sx={{ display: { md: "none" } }}
+        <LanguageSwitch />
+        <IconButton color="inherit" edge="end" aria-label={t.common.menu} aria-haspopup="menu" sx={{ display: { md: "none" } }}
           onClick={(e) => setMenuAnchor(e.currentTarget)}>
           <MenuIcon />
         </IconButton>
@@ -61,7 +69,7 @@ export default function NavBar() {
             <MenuItem key={l.href} component={Link} href={l.href} selected={pathname === l.href}
               onClick={() => setMenuAnchor(null)}>
               <ListItemIcon>{l.icon}</ListItemIcon>
-              {l.label}
+              {t.nav[l.label]}
             </MenuItem>
           ))}
         </Menu>

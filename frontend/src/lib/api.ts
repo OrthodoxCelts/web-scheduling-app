@@ -1,3 +1,5 @@
+import { MESSAGES } from "@/lib/i18n";
+
 export type AppointmentKind = "THERAPY" | "TRAINING" | "DOCTOR_VISIT";
 export type TrainingFormat = "INDIVIDUAL" | "GROUP";
 
@@ -5,18 +7,12 @@ export type AppointmentStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NO_SH
 
 export const APPOINTMENT_KINDS: AppointmentKind[] = ["THERAPY", "TRAINING", "DOCTOR_VISIT"];
 
-/** color: for the filter and the icon. The appointment itself takes a person's color, see appointmentColor. */
-export const KIND_INFO: Record<AppointmentKind, { label: string; color: string }> = {
-  THERAPY: { label: "Physical therapy", color: "#00796b" },
-  TRAINING: { label: "Training", color: "#c2410c" },
-  DOCTOR_VISIT: { label: "Doctor's appointment", color: "#6a1b9a" },
+/** For the filter and the icon. The appointment itself takes a person's color, see appointmentColor. */
+export const KIND_COLOR: Record<AppointmentKind, string> = {
+  THERAPY: "#00796b", TRAINING: "#c2410c", DOCTOR_VISIT: "#6a1b9a",
 };
 
 export const APPOINTMENT_STATUSES: AppointmentStatus[] = ["SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW"];
-
-export const STATUS_LABEL: Record<AppointmentStatus, string> = {
-  SCHEDULED: "Scheduled", COMPLETED: "Done", CANCELLED: "Cancelled", NO_SHOW: "No show",
-};
 
 /** Most people in one appointment. Mirrors the limits enforced by AppointmentService. */
 export const maxPeople = (kind: AppointmentKind, format: TrainingFormat) => {
@@ -28,12 +24,6 @@ export const maxPeople = (kind: AppointmentKind, format: TrainingFormat) => {
 
 /** Therapy is usually for up to this many people; more is allowed but worth a second look. */
 export const USUAL_THERAPY_PEOPLE = 2;
-
-/** Title the server generates when none is given. */
-export const defaultTitle = (kind: AppointmentKind, format: TrainingFormat | null, typeName?: string) =>
-  kind === "TRAINING"
-    ? `${typeName ?? "Training"}${format === "GROUP" ? " group" : ""} session`
-    : KIND_INFO[kind].label;
 
 export interface Client {
   id: number;
@@ -55,8 +45,6 @@ export type ClientInput = Pick<Client, "firstName" | "lastName" | "color" | "act
 };
 
 export type StaffRole = "DOCTOR" | "TRAINER";
-
-export const ROLE_LABEL: Record<StaffRole, string> = { DOCTOR: "Doctor", TRAINER: "Trainer" };
 
 /** Someone who leads appointments: a doctor or a trainer. */
 export interface Doctor {
@@ -121,14 +109,6 @@ export interface AppointmentInput {
   allowOverlap?: boolean;
 }
 
-/** "Ana Kovac, Ivan Horvat +2", or "3 people (no names)" when no client is named. */
-export const clientNames = (a: Appointment, max = 2) => {
-  if (a.clients.length === 0) return `${a.unnamedPeople} ${a.unnamedPeople === 1 ? "person" : "people"} (no names)`;
-  const names = a.clients.slice(0, max).map((c) => c.fullName).join(", ");
-  const more = Math.max(0, a.clients.length - max) + a.unnamedPeople;
-  return more > 0 ? `${names} +${more}` : names;
-};
-
 /** Whose color an appointment takes on the calendar. */
 export type ColorBy = "leader" | "client";
 
@@ -162,13 +142,15 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // The server writes its error messages in this language.
+  const language = document.documentElement.lang;
   const res = await fetch(`/api${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: { "Content-Type": "application/json", "Accept-Language": language, ...init?.headers },
     cache: "no-store",
   });
   if (!res.ok) {
-    let message = `Request failed (${res.status})`;
+    let message = MESSAGES[language === "en" ? "en" : "sr"].errors.request(res.status);
     let errors: Record<string, string> = {};
     try {
       const body = await res.json();

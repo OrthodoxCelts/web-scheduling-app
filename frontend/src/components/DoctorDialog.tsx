@@ -12,7 +12,8 @@ import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import { ApiError, Doctor, DoctorInput, ROLE_LABEL, StaffRole, api } from "@/lib/api";
+import { ApiError, Doctor, DoctorInput, StaffRole, api } from "@/lib/api";
+import { useI18n } from "@/components/I18n";
 import { usePhone } from "@/components/usePhone";
 import ColorPicker, { CALENDAR_COLORS, leastUsedColor } from "@/components/ColorPicker";
 
@@ -30,6 +31,7 @@ interface Props {
 }
 
 export default function DoctorDialog({ open, doctor, usedColors, onClose, onSaved }: Props) {
+  const { t } = useI18n();
   const phone = usePhone();
   const [form, setForm] = useState<DoctorInput>(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -72,7 +74,7 @@ export default function DoctorDialog({ open, doctor, usedColors, onClose, onSave
       if (e instanceof ApiError) {
         setErrors(e.fieldErrors);
         setError(e.message);
-      } else setError("Could not reach the server");
+      } else setError(t.errors.server);
     } finally {
       setSaving(false);
     }
@@ -80,44 +82,44 @@ export default function DoctorDialog({ open, doctor, usedColors, onClose, onSave
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" fullScreen={phone}>
-      <DialogTitle>{`${doctor ? "Edit" : "New"} ${ROLE_LABEL[form.role].toLowerCase()}`}</DialogTitle>
+      <DialogTitle>{doctor ? t.doctors.editTitle(form.role) : t.doctors.newTitle(form.role)}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
-          <ToggleButtonGroup exclusive fullWidth size="small" color="primary" value={form.role} aria-label="Role"
+          <ToggleButtonGroup exclusive fullWidth size="small" color="primary" value={form.role} aria-label={t.doctors.role}
             onChange={(_, role: StaffRole | null) => role && setForm((f) => ({ ...f, role }))}>
-            <ToggleButton value="DOCTOR" sx={{ textTransform: "none" }}>Doctor</ToggleButton>
-            <ToggleButton value="TRAINER" sx={{ textTransform: "none" }}>Trainer</ToggleButton>
+            <ToggleButton value="DOCTOR" sx={{ textTransform: "none" }}>{t.role.DOCTOR}</ToggleButton>
+            <ToggleButton value="TRAINER" sx={{ textTransform: "none" }}>{t.role.TRAINER}</ToggleButton>
           </ToggleButtonGroup>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField label="First name" required fullWidth autoFocus value={form.firstName}
+            <TextField label={t.common.firstName} required fullWidth autoFocus value={form.firstName}
               onChange={set("firstName")} error={!!errors.firstName} helperText={errors.firstName} />
-            <TextField label="Last name" required fullWidth value={form.lastName}
+            <TextField label={t.common.lastName} required fullWidth value={form.lastName}
               onChange={set("lastName")} error={!!errors.lastName} helperText={errors.lastName} />
           </Stack>
-          <TextField label="Specialty" value={form.specialty} placeholder={form.role === "TRAINER" ? "Strength, yoga…" : "Orthopedics, physiotherapy…"}
+          <TextField label={t.doctors.specialty} value={form.specialty} placeholder={t.doctors.specialtyExample(form.role)}
             onChange={set("specialty")} error={!!errors.specialty} helperText={errors.specialty} />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField label="Email" type="email" fullWidth value={form.email}
+            <TextField label={t.common.email} type="email" fullWidth value={form.email}
               onChange={set("email")} error={!!errors.email} helperText={errors.email} />
-            <TextField label="Phone" fullWidth value={form.phone}
+            <TextField label={t.common.phone} fullWidth value={form.phone}
               onChange={set("phone")} error={!!errors.phone} helperText={errors.phone} />
           </Stack>
           <ColorPicker value={form.color} onChange={(color) => setForm((f) => ({ ...f, color }))} />
           <FormControlLabel
             control={<Switch checked={form.external}
               onChange={(e) => setForm((f) => ({ ...f, external: e.target.checked }))} />}
-            label="External (not part of our practice)" />
+            label={t.doctors.externalLabel} />
           <FormControlLabel
             control={<Switch checked={form.active}
               onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} />}
-            label="Active (can be chosen for new appointments)" />
+            label={t.doctors.active} />
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t.common.cancel}</Button>
         <Button variant="contained" onClick={save} loading={saving}>
-          Save
+          {t.common.save}
         </Button>
       </DialogActions>
     </Dialog>

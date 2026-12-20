@@ -1,0 +1,50 @@
+import type { PickersLocaleText } from "@mui/x-date-pickers/locales";
+
+const VIEWS: Record<string, string> = { hours: "sate", minutes: "minute", seconds: "sekunde", meridiem: "pre ili posle podne" };
+
+/** MUI X has no Serbian translation of its date and time pickers. */
+export const pickersSr: Partial<PickersLocaleText> = {
+  previousMonth: "Prethodni mesec",
+  nextMonth: "Sledeći mesec",
+  openPreviousView: "Otvori prethodni prikaz",
+  openNextView: "Otvori sledeći prikaz",
+  calendarViewSwitchingButtonAriaLabel: (view) =>
+    view === "year" ? "otvoren je izbor godine, pređi na kalendar" : "otvoren je kalendar, pređi na izbor godine",
+  start: "Početak",
+  end: "Kraj",
+  startDate: "Datum početka",
+  startTime: "Vreme početka",
+  endDate: "Datum kraja",
+  endTime: "Vreme kraja",
+  cancelButtonLabel: "Otkaži",
+  clearButtonLabel: "Obriši",
+  okButtonLabel: "U redu",
+  todayButtonLabel: "Danas",
+  nextStepButtonLabel: "Dalje",
+  datePickerToolbarTitle: "Izaberite datum",
+  dateTimePickerToolbarTitle: "Izaberite datum i vreme",
+  timePickerToolbarTitle: "Izaberite vreme",
+  clockLabelText: (view, time) =>
+    `Izaberite ${VIEWS[view]}. ${time ? `Izabrano vreme je ${time}` : "Vreme nije izabrano"}`,
+  hoursClockNumberText: (n) => `${n} h`,
+  minutesClockNumberText: (n) => `${n} min`,
+  secondsClockNumberText: (n) => `${n} s`,
+  selectViewText: (view) => `Izaberite ${VIEWS[view]}`,
+  calendarWeekNumberHeaderLabel: "Broj nedelje",
+  calendarWeekNumberAriaLabelText: (n) => `${n}. nedelja`,
+  openDatePickerDialogue: (date) => (date ? `Izaberite datum, izabran je ${date}` : "Izaberite datum"),
+  openTimePickerDialogue: (time) => (time ? `Izaberite vreme, izabrano je ${time}` : "Izaberite vreme"),
+  fieldClearLabel: "Obriši",
+  timeTableLabel: "izbor vremena",
+  dateTableLabel: "izbor datuma",
+  fieldYearPlaceholder: (p) => "G".repeat(p.digitAmount),
+  fieldHoursPlaceholder: () => "čč",
+  year: "Godina",
+  month: "Mesec",
+  day: "Dan",
+  weekDay: "Dan u nedelji",
+  hours: "Sati",
+  minutes: "Minuti",
+  seconds: "Sekunde",
+  empty: "Prazno",
+};

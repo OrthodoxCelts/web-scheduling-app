@@ -8,6 +8,8 @@ Schedule physical therapy, trainings and doctor's appointments for your clients 
 
 ## Features
 
+- **Serbian and English:** switch with the flags in the top bar. Serbian is the default, and the choice is
+  remembered in the browser. Names, notes and training types are shown as they were entered.
 - **Clients:** add, edit, search, deactivate and delete clients (name, email, phone, notes, calendar color).
 - **Doctors & trainers:** add, edit, deactivate and delete the people who lead appointments, each with a
   role, a calendar color, and marked as in-house or external.
@@ -119,6 +121,9 @@ Set `BACKEND_URL` to change the target (default `http://localhost:8080`).
 `doctorId` is the leader, a doctor or a trainer. Send `clientIds: []` with `unnamedPeople` and `doctorId` to book
 without named clients.
 
+Error messages are in Serbian when `Accept-Language` is `sr`, otherwise in English. Generated titles are stored
+in English and translated by the app.
+
 Errors use RFC 7807 problem details: `400` validation (with per-field `errors`) and headcount limits,
 `404` not found, `409` double booking, duplicate email or training type name, or deleting a doctor or training type that has appointments.
 
@@ -148,6 +153,7 @@ frontend/  Next.js app
   src/app/training-types/page.tsx       Training type management
   src/components/                       Calendar, sidebar, dialogs
   src/lib/api.ts                        Typed API client
+  src/lib/i18n.ts                       All texts, in Serbian and English
 ```
 
 ## Tests
