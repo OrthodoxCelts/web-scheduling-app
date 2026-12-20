@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import Providers from "./providers";
+import { AuthGate, AuthProvider } from "@/components/Auth";
 import NavBar from "@/components/NavBar";
 import { LANGUAGE_COOKIE, LOCALE, MESSAGES, parseLanguage } from "@/lib/i18n";
 
@@ -19,8 +20,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <AppRouterCacheProvider>
           <Providers language={language}>
-            <NavBar />
-            <main style={{ padding: "clamp(8px, 2vw, 16px)" }}>{children}</main>
+            <AuthProvider>
+              <NavBar />
+              <main style={{ padding: "clamp(8px, 2vw, 16px)" }}>
+                <AuthGate>{children}</AuthGate>
+              </main>
+            </AuthProvider>
           </Providers>
         </AppRouterCacheProvider>
       </body>

@@ -17,6 +17,8 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import MedicalServicesIcon from "@mui/icons-material/MedicalServices";
 import CategoryIcon from "@mui/icons-material/Category";
 import PeopleIcon from "@mui/icons-material/People";
+import AccountMenu from "@/components/AccountMenu";
+import { useAuth } from "@/components/Auth";
 import { useI18n } from "@/components/I18n";
 import LanguageSwitch from "@/components/LanguageSwitch";
 
@@ -29,6 +31,7 @@ const links = [
 
 export default function NavBar() {
   const { t } = useI18n();
+  const { user } = useAuth();
   const pathname = usePathname();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   return (
@@ -39,7 +42,7 @@ export default function NavBar() {
           {t.appName}
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
-        {links.map((l) => (
+        {user && links.map((l) => (
           <Button
             key={l.href}
             component={Link}
@@ -60,10 +63,13 @@ export default function NavBar() {
           </Button>
         ))}
         <LanguageSwitch />
-        <IconButton color="inherit" edge="end" aria-label={t.common.menu} aria-haspopup="menu" sx={{ display: { md: "none" } }}
-          onClick={(e) => setMenuAnchor(e.currentTarget)}>
-          <MenuIcon />
-        </IconButton>
+        {user && <AccountMenu user={user} />}
+        {user && (
+          <IconButton color="inherit" edge="end" aria-label={t.common.menu} aria-haspopup="menu" sx={{ display: { md: "none" } }}
+            onClick={(e) => setMenuAnchor(e.currentTarget)}>
+            <MenuIcon />
+          </IconButton>
+        )}
         <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
           {links.map((l) => (
             <MenuItem key={l.href} component={Link} href={l.href} selected={pathname === l.href}
