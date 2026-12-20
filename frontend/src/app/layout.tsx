@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AppRouterCacheProvider>
           <Providers>
             <NavBar />
-            <main style={{ padding: 16 }}>{children}</main>
+            <main style={{ padding: "clamp(8px, 2vw, 16px)" }}>{children}</main>
           </Providers>
         </AppRouterCacheProvider>
       </body>

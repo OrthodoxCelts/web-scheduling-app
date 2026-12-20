@@ -47,7 +47,7 @@ export default function CalendarPage() {
   const calendarRef = useRef<FullCalendar>(null);
   const [clients, setClients] = useState<Client[]>([]);
   const [settings, setSettings] = useState<DropSettings>({
-    duration: 60, kind: "THERAPY", trainingFormat: "INDIVIDUAL", trainingTypeId: null, quickDrop: false,
+    duration: 60, kind: "THERAPY", trainingFormat: "INDIVIDUAL", trainingTypeId: null, quickDrop: true,
   });
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [trainingTypes, setTrainingTypes] = useState<TrainingType[]>([]);
@@ -176,30 +176,38 @@ export default function CalendarPage() {
   };
 
   return (
-    <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ height: { md: "calc(100vh - 96px)" } }}>
-      <Box sx={{ width: { md: 280 }, flexShrink: 0 }}>
+    <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{
+      height: { xs: "calc(100dvh - 72px)", sm: "calc(100dvh - 96px)" }, minHeight: 560,
+    }}>
+      {/* Dragging clients needs the list and the calendar side by side; smaller screens tap the calendar or +. */}
+      <Box sx={{ width: 280, flexShrink: 0, display: { xs: "none", md: "block" } }}>
         <ClientSidebar clients={clients} trainingTypes={trainingTypes} settings={settings} onSettingsChange={setSettings}
           onAddClient={() => setClientOpen(true)} />
       </Box>
 
       <Paper variant="outlined" sx={{
-        flex: 1, minWidth: 0, p: 2, minHeight: 600, display: "flex", flexDirection: "column", gap: 1.5,
+        flex: 1, minWidth: 0, p: { xs: 1, sm: 2 }, display: "flex", flexDirection: "column", gap: 1.5,
       }}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-          <Typography variant="body2" color="text.secondary">Show appointments</Typography>
-          {APPOINTMENT_KINDS.map((k) => {
-            const on = kinds.includes(k);
-            return (
-              <Chip key={k} size="small" label={KIND_INFO[k].label} onClick={() => toggleKind(k)}
-                icon={<KindIcon kind={k} />} aria-pressed={on} variant={on ? "filled" : "outlined"}
-                sx={{
-                  color: on ? "#fff" : KIND_INFO[k].color, borderColor: KIND_INFO[k].color,
-                  "& .MuiChip-icon": { color: "inherit" },
-                  "&, &:hover, &.Mui-focusVisible": { bgcolor: on ? KIND_INFO[k].color : "transparent" },
-                }} />
-            );
-          })}
-          <Box sx={{ flexGrow: 1 }} />
+          <Stack direction="row" spacing={1} useFlexGap sx={{
+            alignItems: "center", maxWidth: "100%", flexWrap: { sm: "wrap" }, overflowX: "auto",
+            "& > *": { flexShrink: 0 },
+          }}>
+            <Typography variant="body2" color="text.secondary">Show appointments</Typography>
+            {APPOINTMENT_KINDS.map((k) => {
+              const on = kinds.includes(k);
+              return (
+                <Chip key={k} size="small" label={KIND_INFO[k].label} onClick={() => toggleKind(k)}
+                  icon={<KindIcon kind={k} />} aria-pressed={on} variant={on ? "filled" : "outlined"}
+                  sx={{
+                    color: on ? "#fff" : KIND_INFO[k].color, borderColor: KIND_INFO[k].color,
+                    "& .MuiChip-icon": { color: "inherit" },
+                    "&, &:hover, &.Mui-focusVisible": { bgcolor: on ? KIND_INFO[k].color : "transparent" },
+                  }} />
+              );
+            })}
+          </Stack>
+          <Box sx={{ flexGrow: 1, display: { xs: "none", sm: "block" } }} />
           <Typography variant="body2" color="text.secondary">Color by</Typography>
           <ToggleButtonGroup exclusive size="small" color="primary" value={colorBy} aria-label="Color appointments by"
             onChange={(_, v: ColorBy | null) => v && changeColorBy(v)}>
@@ -208,7 +216,9 @@ export default function CalendarPage() {
           </ToggleButtonGroup>
         </Stack>
         {colorBy === "leader" && (
-          <Stack direction="row" useFlexGap sx={{ flexWrap: "wrap", columnGap: 2, rowGap: 0.5 }}>
+          <Stack direction="row" useFlexGap sx={{
+            flexWrap: { sm: "wrap" }, columnGap: 2, rowGap: 0.5, overflowX: "auto", flexShrink: 0, whiteSpace: "nowrap",
+          }}>
             {doctors.filter((d) => d.active).map((d) => (
               <Stack key={d.id} direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
                 <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: d.color }} />
@@ -233,7 +243,7 @@ export default function CalendarPage() {
 
       <Tooltip title="Schedule an appointment">
         <Fab color="secondary" aria-label="schedule appointment" onClick={() => openDialog({})}
-          sx={{ position: "fixed", right: 24, bottom: 24, zIndex: 10 }}>
+          sx={{ position: "fixed", right: { xs: 16, sm: 24 }, bottom: { xs: 16, sm: 24 }, zIndex: 10 }}>
           <AddIcon />
         </Fab>
       </Tooltip>

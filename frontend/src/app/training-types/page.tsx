@@ -19,6 +19,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { ApiError, TrainingType, api } from "@/lib/api";
 import TrainingTypeDialog from "@/components/TrainingTypeDialog";
+import PhoneDetails, { hideOnPhone } from "@/components/PhoneDetails";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useNotify } from "@/components/Notifier";
 
@@ -75,17 +76,20 @@ export default function TrainingTypesPage() {
             <TableHead>
               <TableRow>
                 <TableCell>Name</TableCell>
-                <TableCell>Description</TableCell>
-                <TableCell>Status</TableCell>
+                <TableCell sx={hideOnPhone}>Description</TableCell>
+                <TableCell sx={hideOnPhone}>Status</TableCell>
                 <TableCell align="right" />
               </TableRow>
             </TableHead>
             <TableBody>
               {types.map((t) => (
                 <TableRow key={t.id} hover>
-                  <TableCell>{t.name}</TableCell>
-                  <TableCell sx={{ whiteSpace: "pre-line" }}>{t.description ?? "—"}</TableCell>
                   <TableCell>
+                    {t.name}
+                    <PhoneDetails lines={[!t.active && "Inactive", t.description]} />
+                  </TableCell>
+                  <TableCell sx={{ ...hideOnPhone, whiteSpace: "pre-line" }}>{t.description ?? "—"}</TableCell>
+                  <TableCell sx={hideOnPhone}>
                     <Chip size="small" label={t.active ? "Active" : "Inactive"}
                       color={t.active ? "success" : "default"} variant="outlined" />
                   </TableCell>

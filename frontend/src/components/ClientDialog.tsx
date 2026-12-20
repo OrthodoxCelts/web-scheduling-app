@@ -11,6 +11,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
 import { ApiError, Client, ClientInput, api } from "@/lib/api";
+import { usePhone } from "@/components/usePhone";
 import ColorPicker, { CALENDAR_COLORS, leastUsedColor } from "@/components/ColorPicker";
 
 const empty: ClientInput = {
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export default function ClientDialog({ open, client, usedColors, onClose, onSaved }: Props) {
+  const phone = usePhone();
   const [form, setForm] = useState<ClientInput>(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export default function ClientDialog({ open, client, usedColors, onClose, onSave
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" fullScreen={phone}>
       <DialogTitle>{client ? "Edit client" : "New client"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>

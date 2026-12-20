@@ -11,6 +11,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Alert from "@mui/material/Alert";
 import { ApiError, TrainingType, TrainingTypeInput, api } from "@/lib/api";
+import { usePhone } from "@/components/usePhone";
 
 const empty: TrainingTypeInput = { name: "", description: "", active: true };
 
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export default function TrainingTypeDialog({ open, trainingType, onClose, onSaved }: Props) {
+  const phone = usePhone();
   const [form, setForm] = useState<TrainingTypeInput>(empty);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export default function TrainingTypeDialog({ open, trainingType, onClose, onSave
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" fullScreen={phone}>
       <DialogTitle>{trainingType ? "Edit training type" : "New training type"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>

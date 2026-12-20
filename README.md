@@ -32,13 +32,15 @@ Schedule physical therapy, trainings and doctor's appointments for your clients 
   (first) client; switch with *Color by*. Dots show each client's color. An icon on each
   appointment shows its kind. Use *Show appointments* above the calendar to hide or show a kind.
 - **Three ways to schedule:**
-  1. **Drag a client** from the left sidebar and drop them on a day and time. A pre-filled form opens
-     so you can review it. Turn on *Save instantly on drop* to skip the form and use the default
-     duration and kind set in the sidebar. Doctor's appointments always open the form.
+  1. **Drag a client** from the left sidebar and drop them on a day and time. The appointment
+     is saved right away with the duration and kind set in the sidebar. Turn off *Save instantly on drop*
+     to review it in a pre-filled form first. Doctor's appointments always open the form.
   2. **Click or drag over empty time** on the calendar to open the form. A click starts with 60 minutes;
      dragging over more than 30 minutes uses the range you dragged.
   3. **The orange + button** opens the full form: kind, clients, doctor, title, day, start time,
      duration, location and notes.
+- **On a phone:** the calendar opens on one day, with 3-day and month views. Tap a time to schedule, tap an
+  appointment to edit it, and hold an appointment to drag it. The client sidebar is hidden on small screens.
 - **Rescheduling:** drag an appointment to move it, or drag its bottom edge to change its length.
   Click an appointment to edit it, change its status (scheduled, done, cancelled, no-show) or delete it.
 - **Done by itself:** a scheduled appointment becomes *Done* (`COMPLETED` in the API) when its end time passes.
@@ -74,6 +76,8 @@ cd frontend
 npm install
 npm run dev
 ```
+
+To try it on a phone in the same Wi-Fi network, open `http://<your computer's IP address>:3000`.
 
 The frontend proxies `/api/*` to the backend, so the browser never calls the backend directly.
 Set `BACKEND_URL` to change the target (default `http://localhost:8080`).

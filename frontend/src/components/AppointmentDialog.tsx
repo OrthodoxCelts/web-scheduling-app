@@ -22,6 +22,7 @@ import {
   APPOINTMENT_KINDS, APPOINTMENT_STATUSES, ApiError, Appointment, AppointmentKind, AppointmentStatus, Client, Doctor,
   KIND_INFO, ROLE_LABEL, STATUS_LABEL, TrainingFormat, TrainingType, USUAL_THERAPY_PEOPLE, api, defaultTitle, maxPeople,
 } from "@/lib/api";
+import { usePhone } from "@/components/usePhone";
 import type { DropSettings } from "@/components/ClientSidebar";
 
 export interface AppointmentDraft {
@@ -52,6 +53,7 @@ const roundToNextHalfHour = (d: Dayjs) => {
 };
 
 export default function AppointmentDialog(p: Props) {
+  const phone = usePhone();
   const { open, draft, clients, doctors, trainingTypes, defaults } = p;
   const editing = draft.appointment;
 
@@ -183,7 +185,7 @@ export default function AppointmentDialog(p: Props) {
   };
 
   return (
-    <Dialog open={open} onClose={p.onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={p.onClose} fullWidth maxWidth="sm" fullScreen={phone}>
       <DialogTitle>{editing ? "Edit appointment" : "Schedule appointment"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
@@ -247,7 +249,7 @@ export default function AppointmentDialog(p: Props) {
               </Box>
             )}
             renderInput={(params) => (
-              <TextField {...params} label={max === 1 ? "Client" : "Clients"} autoFocus={!draft.clientId && !editing}
+              <TextField {...params} label={max === 1 ? "Client" : "Clients"} autoFocus={!draft.clientId && !editing && !phone} // would open the keyboard
                 error={count > max} helperText={partyHelp} />
             )}
           />
@@ -306,7 +308,7 @@ export default function AppointmentDialog(p: Props) {
           )}
         </Stack>
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ flexWrap: "wrap", rowGap: 1 }}>
         {editing && (
           <Button color="error" startIcon={<DeleteIcon />} onClick={remove} sx={{ mr: "auto" }}>
             Delete
@@ -315,7 +317,7 @@ export default function AppointmentDialog(p: Props) {
         <Button onClick={p.onClose}>Cancel</Button>
         {!editing && (
           <Button disabled={!valid || saving} onClick={() => save(false, true)}>
-            Save and add another at this time
+            {phone ? "Save + another" : "Save and add another at this time"}
           </Button>
         )}
         <Button variant="contained" disabled={!valid} loading={saving} onClick={() => save(false, false)}>
